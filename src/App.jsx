@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, ChevronRight, Clock, Dumbbell, Flame,
   Heart, Home, LayoutDashboard, Menu, Moon, Play, Pause, Plus, RotateCcw, Search, Sun,
-  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star, Download, Video, Cloud, LogOut,
+  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star, Download, Video, Cloud, LogOut, Eye, EyeOff, SlidersHorizontal, UserRound,
 } from 'lucide-react'
 import { PROGRAMS, WORKOUTS, COACHES, PLANS, TESTIMONIALS, FAQS, DAYS, GOALS, LEVELS, EQUIPMENT } from './data.js'
 import { videoForExercise } from './videos.js'
@@ -24,6 +24,31 @@ const todayKey = () => new Date().toISOString().slice(0, 10)
 
 const Store = createContext(null)
 const useStore = () => useContext(Store)
+
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }) }, [pathname])
+  return null
+}
+
+const CUES = [
+  [/squat/i, 'Chest tall, knees track over toes, drive through mid-foot'],
+  [/deadlift|rdl|hinge/i, 'Hinge at the hips, flat back, push the floor away'],
+  [/bench|press|push-up|dip/i, 'Shoulder blades pinched, control the lowering phase'],
+  [/row|pull/i, 'Pull elbow to hip, squeeze the shoulder blade'],
+  [/lunge|split/i, 'Long step, torso tall, front knee tracks toes'],
+  [/plank|hollow|dead bug|bird dog|boat/i, 'Ribs down, glutes tight, breathe behind the brace'],
+  [/curl/i, 'Elbows pinned, full stretch at the bottom'],
+  [/raise|fly|face pull/i, 'Lead with elbows, stop at shoulder height'],
+  [/carry/i, 'Tall posture, ribs down, short quick steps'],
+  [/swing/i, 'Snap the hips, arms are ropes, hinge not squat'],
+  [/bridge|thrust/i, 'Chin tucked, ribs down, squeeze glutes at the top'],
+  [/stretch|cat-cow|hip switch|opener|warrior|salutation|chair pose/i, 'Move slowly, breathe into the stretch, no forcing'],
+  [/interval|jog|cool-down|strides|bike|sled|ropes|step-over|climber/i, 'Hard but repeatable pace, nasal breathing on recovery'],
+  [/calf/i, 'Full stretch at bottom, pause at the top'],
+  [/extension|pushdown/i, 'Elbows still, lock out without swinging'],
+]
+const cueFor = e => e.note || (CUES.find(([re]) => re.test(e.name))?.[1]) || 'Controlled reps, full range, stop 1–2 reps shy of failure'
 
 function StoreProvider({ children }) {
   const [currency, setCurrency] = useState(() => load('sf-currency', 'USD'))
@@ -136,7 +161,7 @@ function StoreProvider({ children }) {
 }
 
 function Header() {
-  const { currency, setCurrency, dark, setDark } = useStore()
+  const { currency, setCurrency, dark, setDark, authUser } = useStore()
   const [open, setOpen] = useState(false)
   const links = [['/', 'Home'], ['/programs', 'Programs'], ['/workouts', 'Workouts'], ['/plan', 'Plan'],
     ['/progress', 'Progress'], ['/coaches', 'Coaches'], ['/pricing', 'Pricing'], ['/dashboard', 'Dashboard']]
@@ -151,6 +176,7 @@ function Header() {
           aria-label="Toggle currency">{currency === 'USD' ? '$ USD' : '₦ NGN'}</button>
         <button className="icon-btn" onClick={() => setDark(!dark)} aria-label="Toggle dark mode">
           {dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+        <Link to="/account" className="btn btn-outline btn-sm signin-btn"><UserRound size={15} /> {authUser ? 'Account' : 'Sign in'}</Link>
         <Link to="/book" className="btn btn-default btn-sm hide-mobile">Free consultation</Link>
         <button className="icon-btn burger" onClick={() => setOpen(!open)} aria-label="Menu">
           {open ? <X size={20} /> : <Menu size={20} />}</button>
@@ -158,6 +184,7 @@ function Header() {
     </div>
     {open && <nav className="mobile-nav">{links.map(([to, label]) =>
       <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}>{label}</NavLink>)}
+      <NavLink to="/account" onClick={() => setOpen(false)}>{authUser ? 'My account' : 'Sign in'}</NavLink>
       <NavLink to="/book" onClick={() => setOpen(false)}>Book free consultation</NavLink>
       <NavLink to="/calculator" onClick={() => setOpen(false)}>BMI / calorie calculator</NavLink>
     </nav>}
@@ -169,8 +196,8 @@ function Footer() {
     <div className="wrap footer-grid">
       <div>
         <div className="logo"><span className="logo-mark"><Dumbbell size={20} /></span>STACK<span className="accent">FIT</span></div>
-        <p>Concept demo fitness coaching platform — Lagos ↔ Houston. Programs, tracking and coach booking in one app.</p>
-        <Badge variant="outline">Concept demo · Not a real gym</Badge>
+        <p>Fitness coaching platform — Lagos ↔ Houston. Programs, tracking and coach booking in one app.</p>
+        <span className="footer-demo">Concept demo by IFE STACK</span>
       </div>
       <div><h4>Train</h4>
         <Link to="/programs">Programs</Link><Link to="/workouts">Workout library</Link>
@@ -185,7 +212,7 @@ function Footer() {
         <InstallApp />
       </div>
     </div>
-    <div className="wrap footer-base">© 2026 StackFit concept demo · Built by IFE STACK · Demo data only, nothing is charged.</div>
+    <div className="wrap footer-base">© 2026 StackFit · Concept demo built by IFE STACK · Sample data, nothing is charged.</div>
   </footer>
 }
 
@@ -241,10 +268,15 @@ function ProgramCard({ p }) {
       <CardTitle>{p.name}</CardTitle>
       <CardDescription>{p.desc}</CardDescription>
       <ul className="check-list">{p.points.map(pt => <li key={pt}><Check size={15} /> {pt}</li>)}</ul>
+      <div className="card-spacer" />
       <Separator />
-      <div className="row-between">
-        <div><strong className="price">{money(p.price)}</strong> <span className="muted small">/ program</span></div>
-        <Button size="sm" onClick={() => navigate(`/workouts?goal=${encodeURIComponent(p.goal)}`)}>View workouts</Button>
+      <div className="row-between program-foot">
+        <div className="price-wrap"><strong className="price">{money(p.price)}</strong><span className="muted small"> / program</span></div>
+        <span className="muted small nowrap">{p.level}</span>
+      </div>
+      <div className="card-cta-row">
+        <Button size="sm" onClick={() => navigate(`/program/${p.id}`)}>Enroll now</Button>
+        <Button size="sm" variant="outline" onClick={() => navigate(`/workouts?goal=${encodeURIComponent(p.goal)}`)}>Workouts</Button>
       </div>
     </CardContent>
   </Card>
@@ -283,28 +315,38 @@ function HomePage() {
           <div><strong>₦ / $</strong><span>NGN & USD pricing</span></div>
         </div>
       </div>
-      <Card className="hero-card">
-        <CardHeader><CardTitle>Today · {todayName}</CardTitle>
-          <CardDescription>{todayWorkout ? todayWorkout.title : 'Rest day — recovery is training too.'}</CardDescription></CardHeader>
-        <CardContent className="hero-metrics">
-          <Ring value={Math.min(100, weekDone / 4 * 100)} label={`${weekDone}/4`} sub="this week" />
-          <div className="metric-stack">
-            <div className="metric"><Flame size={18} /><div><strong>{streak} day{streak === 1 ? '' : 's'}</strong><span>current streak</span></div></div>
-            <div className="metric"><Trophy size={18} /><div><strong>{done.length}</strong><span>workouts logged</span></div></div>
-            <div className="metric"><Target size={18} /><div><strong>{todayWorkout ? todayWorkout.mins + ' min' : '—'}</strong><span>today’s session</span></div></div>
-          </div>
-        </CardContent>
-        <CardFooter>
-          {todayWorkout
-            ? <Link to={`/workout/${todayWorkout.id}`} className="btn btn-default btn-block"><Play size={16} /> Start today’s workout</Link>
-            : <Link to="/plan" className="btn btn-default btn-block">Plan my week</Link>}
-        </CardFooter>
-      </Card>
+      <div className="hero-visual">
+        <img src="https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=1100&q=80" alt="Athlete training with dumbbells" />
+        <div className="hero-visual-shade" />
+        <Card className="hero-card">
+          <CardHeader><CardTitle>Today · {todayName}</CardTitle>
+            <CardDescription>{todayWorkout ? todayWorkout.title : 'Upper Body Pump — your featured session'}</CardDescription></CardHeader>
+          <CardContent className="hero-metrics">
+            <Ring value={Math.max(25, Math.min(100, weekDone / 4 * 100))} label={`${weekDone}/4`} sub="this week" />
+            <div className="metric-stack">
+              <div className="metric"><Flame size={18} /><div><strong>{streak > 0 ? streak + ' day streak' : 'Day 1 starts now'}</strong><span>consistency beats intensity</span></div></div>
+              <div className="metric"><Clock size={18} /><div><strong>{todayWorkout ? todayWorkout.mins + ' min' : '50 min'}</strong><span>today’s session</span></div></div>
+              <div className="metric"><Target size={18} /><div><strong>{todayWorkout ? todayWorkout.level : 'Intermediate'}</strong><span>form videos included</span></div></div>
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Link to={`/workout/${todayWorkout ? todayWorkout.id : 'upper-pump'}`} className="btn btn-default btn-block"><Play size={16} /> Start today’s workout</Link>
+          </CardFooter>
+        </Card>
+      </div>
+    </section>
+
+    <section className="wrap proof-strip" aria-label="StackFit at a glance">
+      <div><strong>{WORKOUTS.length}</strong><span>guided workouts with form videos</span></div>
+      <div><strong>{PROGRAMS.length}</strong><span>coached programs, gym & home</span></div>
+      <div><strong>{COACHES.length}</strong><span>demo coach profiles</span></div>
+      <div><strong>Lagos ↔ Houston</strong><span>₦ NGN & $ USD pricing</span></div>
+      <span className="proof-note">Sample figures for this concept demo</span>
     </section>
 
     <section className="wrap section">
       <SectionHead eyebrow="Programs" title="Pick your goal. We build the weeks."
-        sub="Four coached tracks for gym and home — priced in naira or dollars." />
+        sub="Eight coached tracks for gym and home — priced in naira or dollars." />
       <div className="grid grid-4">{PROGRAMS.map(p => <ProgramCard key={p.id} p={p} />)}</div>
     </section>
 
@@ -357,7 +399,8 @@ function CoachCard({ c, compact = false }) {
       <CardDescription>{c.role} · {c.city}</CardDescription>
       {!compact && <p className="small">{c.bio}</p>}
       <div className="chip-row">{c.spec.map(s => <Badge key={s} variant="outline">{s}</Badge>)}</div>
-      <div className="meta-row"><span>{c.years} yrs coaching</span><span>{c.clients}</span></div>
+      <div className="meta-row"><span>{c.years} yrs coaching</span><span>{c.city}</span></div>
+      <span className="demo-note">Demo profile</span>
       <Button variant="outline" size="sm" className="btn-block"
         onClick={() => navigate(`/book?coach=${c.id}`)}>Book with {c.name.split(' ')[1]}</Button>
     </CardContent>
@@ -365,12 +408,85 @@ function CoachCard({ c, compact = false }) {
 }
 
 function Programs() {
+  const [goal, setGoal] = useState('All')
+  const [level, setLevel] = useState('All')
+  const [sort, setSort] = useState('featured')
+  const levels = ['All', ...new Set(PROGRAMS.map(p => p.level))]
+  let list = PROGRAMS.filter(p => (goal === 'All' || p.goal === goal) && (level === 'All' || p.level === level))
+  if (sort === 'price-low') list = [...list].sort((a, b) => a.price - b.price)
+  if (sort === 'price-high') list = [...list].sort((a, b) => b.price - a.price)
+  if (sort === 'weeks') list = [...list].sort((a, b) => a.weeks - b.weeks)
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Programs']} />
-    <SectionHead eyebrow="Programs" title="Four tracks. One stronger you."
+    <SectionHead eyebrow="Programs" title="Eight tracks. One stronger you."
       sub="Every program includes the workout library, plan builder and progress tracker. Coaching tiers add a human in your corner." />
-    <div className="grid grid-2">{PROGRAMS.map(p => <ProgramCard key={p.id} p={p} />)}</div>
+    <Tabs tabs={GOALS.map(g => ({ value: g, label: g }))} value={goal} onChange={setGoal} />
+    <div className="filter-row">
+      <div><Label>Level</Label><Select value={level} onChange={e => setLevel(e.target.value)}>
+        {levels.map(l => <option key={l}>{l}</option>)}</Select></div>
+      <div><Label>Sort</Label><Select value={sort} onChange={e => setSort(e.target.value)}>
+        <option value="featured">Featured</option><option value="price-low">Price: low to high</option>
+        <option value="price-high">Price: high to low</option><option value="weeks">Shortest program</option></Select></div>
+    </div>
+    <p className="muted small">{list.length} program{list.length === 1 ? '' : 's'} found</p>
+    {list.length ? <div className="grid grid-3">{list.map(p => <ProgramCard key={p.id} p={p} />)}</div>
+      : <Card><CardContent className="empty"><h3>No programs match</h3>
+          <Button variant="outline" onClick={() => { setGoal('All'); setLevel('All') }}>Clear filters</Button></CardContent></Card>}
     <Alert title="Demo note">Program prices are sample prices for this concept demo. A live version connects Paystack (NGN) and Stripe (USD) checkout.</Alert>
+  </main>
+}
+
+const PROGRAM_COACH = { strength: 'tunde', fatloss: 'maya', muscle: 'chiamaka', home: 'derek', endurance: 'maya', mobility: 'derek', glutes: 'chiamaka', comeback: 'tunde' }
+
+function ProgramDetail() {
+  const { id } = useParams()
+  const { money, showToast } = useStore()
+  const [enrolling, setEnrolling] = useState(false)
+  const p = PROGRAMS.find(x => x.id === id)
+  if (!p) return <main className="wrap section"><Card><CardContent className="empty">
+    <h3>Program not found</h3><Link to="/programs" className="btn btn-default">All programs</Link></CardContent></Card></main>
+  const coach = COACHES.find(c => c.id === PROGRAM_COACH[p.id]) || COACHES[0]
+  const sessions = WORKOUTS.filter(w => w.program === p.id)
+  const included = [...p.points, 'Full workout library with form videos', 'Weekly plan builder', 'Progress tracker, streaks & charts', 'BMI / calorie tools']
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, <Link key="p" to="/programs">Programs</Link>, p.name]} />
+    <div className="detail-grid">
+      <div>
+        <img className="detail-img" src={p.img} alt={p.name} />
+        <div className="detail-head"><Badge variant="soft">{p.goal}</Badge><h1>{p.name}</h1><p className="muted">{p.desc}</p></div>
+        <div className="meta-row big-meta"><span><CalendarDays size={15} /> {p.weeks} weeks</span>
+          <span><Dumbbell size={15} /> {p.sessions}</span><span>{p.level}</span><span>Coach: {coach.name.replace('Coach ', '')}</span></div>
+        <Card><CardHeader><CardTitle>What’s included</CardTitle></CardHeader><CardContent>
+          <ul className="check-list">{included.map(x => <li key={x}><Check size={16} /> {x}</li>)}</ul>
+        </CardContent></Card>
+        {sessions.length > 0 && <section className="section program-sessions">
+          <SectionHead eyebrow="Inside the program" title="Sample sessions" />
+          <div className="grid grid-2">{sessions.map(w => <WorkoutCard key={w.id} w={w} />)}</div>
+        </section>}
+      </div>
+      <aside className="detail-side sticky-rail">
+        <Card><CardContent>
+          <div className="price-wrap"><strong className="price big">{money(p.price)}</strong><span className="muted"> / program</span></div>
+          <p className="muted small">{p.weeks} weeks · {p.sessions} · starts any Monday. Sample price for this concept demo.</p>
+          <Button className="btn-block btn-lg" onClick={() => setEnrolling(true)}>Enroll now</Button>
+          <Link to={`/book?coach=${coach.id}`} className="btn btn-outline btn-block">Book free consultation first</Link>
+          <Separator />
+          <div className="row-gap"><img className="avatar" src={coach.img} alt={coach.name} style={{ width: 52, height: 52, objectFit: 'cover' }} />
+            <div><strong>{coach.name}</strong><div className="muted small">{coach.role} · {coach.city}</div></div></div>
+          <span className="demo-note">Demo coach profile</span>
+        </CardContent></Card>
+      </aside>
+    </div>
+    <Dialog open={enrolling} onClose={() => setEnrolling(false)} title={`Enroll in ${p.name}`}>
+      <form className="form" onSubmit={e => { e.preventDefault(); setEnrolling(false); showToast(`Demo enrollment complete — ${p.name} starts Monday 🎉`) }}>
+        <div className="row-between"><span>{p.name} · {p.weeks} weeks</span><strong>{money(p.price)}</strong></div>
+        <Separator />
+        <div><Label>Name</Label><Input required placeholder="Your name" /></div>
+        <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" /></div>
+        <Button type="submit" className="btn-block btn-lg">Complete demo enrollment</Button>
+        <p className="small muted center">Demo only — no card details, no charge. Live version: Paystack (₦) / Stripe ($).</p>
+      </form>
+    </Dialog>
   </main>
 }
 
@@ -383,6 +499,7 @@ function Workouts() {
   const [equip, setEquip] = useState('All')
   const [favOnly, setFavOnly] = useState(false)
   const [sort, setSort] = useState('featured')
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   const list = useMemo(() => {
     let out = WORKOUTS.filter(w =>
@@ -409,6 +526,9 @@ function Workouts() {
         <option value="burn">Most calories</option><option value="az">A – Z</option>
       </Select>
     </div>
+    <button type="button" className="btn btn-outline btn-sm filter-toggle" aria-expanded={filtersOpen}
+      onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={15} /> {filtersOpen ? 'Hide filters' : 'Show filters'}</button>
+    <div className={`filter-panel ${filtersOpen ? 'filter-open' : ''}`}>
     <Tabs tabs={GOALS.map(g => ({ value: g, label: g }))} value={goal} onChange={setGoal} />
     <div className="filter-row">
       <div><Label>Level</Label><Select value={level} onChange={e => setLevel(e.target.value)}>
@@ -416,6 +536,7 @@ function Workouts() {
       <div><Label>Equipment</Label><Select value={equip} onChange={e => setEquip(e.target.value)}>
         {EQUIPMENT.map(l => <option key={l}>{l}</option>)}</Select></div>
       <Switch label="Favourites only" checked={favOnly} onChange={setFavOnly} />
+    </div>
     </div>
     <p className="muted small">{list.length} workout{list.length === 1 ? '' : 's'} found</p>
     {list.length
@@ -519,19 +640,23 @@ function WorkoutDetail() {
             <Progress value={pct} />
             <div className="exercise-list">
               {w.exercises.map((e, i) =>
-                <div key={i} className={`exercise ${checked[i] ? 'exercise-done' : ''}`}>
-                  <Checkbox checked={!!checked[i]} onChange={v => setChecked({ ...checked, [i]: v })} label="" />
+                <div key={i} className={`exercise ${checked[i] ? 'exercise-done' : ''}`} role="button" tabIndex={0}
+                  aria-pressed={!!checked[i]} aria-label={`Mark ${e.name} ${checked[i] ? 'not done' : 'done'}`}
+                  onClick={() => setChecked({ ...checked, [i]: !checked[i] })}
+                  onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setChecked({ ...checked, [i]: !checked[i] }) } }}>
+                  <span className="exercise-check" onClick={ev => ev.stopPropagation()}>
+                    <Checkbox checked={!!checked[i]} onChange={v => setChecked({ ...checked, [i]: v })} label="" /></span>
                   <div className="exercise-main">
                     <strong>{i + 1}. {e.name}</strong>
-                    {e.note && <span className="muted small">{e.note}</span>}
+                    <span className="muted small cue">{cueFor(e)}</span>
                   </div>
                   <div className="exercise-meta">
                     <span>{e.sets} × {e.reps}</span>
-                    <button className="rest-chip" onClick={() => setRest(e.rest)}>Rest {e.rest}s</button>
-                    <button className="rest-chip video-chip" onClick={() => setOpenVideo(openVideo === i ? -1 : i)}>
+                    <button className="rest-chip" onClick={ev => { ev.stopPropagation(); setRest(e.rest) }}>Rest {e.rest}s</button>
+                    <button className="rest-chip video-chip" onClick={ev => { ev.stopPropagation(); setOpenVideo(openVideo === i ? -1 : i) }}>
                       <Video size={13} /> {openVideo === i ? 'Hide video' : 'Form video'}</button>
                   </div>
-                  {openVideo === i && <ExerciseVideo name={e.name} />}
+                  {openVideo === i && <div className="exercise-video" onClick={ev => ev.stopPropagation()}><ExerciseVideo name={e.name} /></div>}
                 </div>)}
             </div>
             <Separator />
@@ -542,7 +667,7 @@ function WorkoutDetail() {
           </CardContent>
         </Card>
       </div>
-      <aside className="detail-side">
+      <aside className="detail-side sticky-rail">
         <Card><CardHeader><CardTitle>Add to my week</CardTitle>
           <CardDescription>Slot this session into your weekly plan.</CardDescription></CardHeader>
           <CardContent>
@@ -558,6 +683,11 @@ function WorkoutDetail() {
           <CardDescription>A coach adjusts load, reps and food around sessions like this.</CardDescription></CardHeader>
           <CardContent><Link to="/book" className="btn btn-default btn-block">Free consultation</Link></CardContent></Card>
       </aside>
+    </div>
+    <div className="sticky-log-bar">
+      <div><strong>{pct}%</strong><span>{doneCount}/{w.exercises.length} exercises</span></div>
+      <Button disabled={pct < 100} onClick={() => { completeWorkout(w.id); setChecked({}) }}>
+        {pct < 100 ? 'Finish to log' : 'Log workout 🎉'}</Button>
     </div>
     {related.length > 0 && <section className="section">
       <SectionHead eyebrow="Keep going" title={`More ${w.goal.toLowerCase()} sessions`} />
@@ -874,7 +1004,7 @@ function Pricing() {
 }
 
 function Dashboard() {
-  const { plan, done, streak, bookings, progress, favs } = useStore()
+  const { plan, done, streak, bookings, progress, favs, authUser } = useStore()
   const todayName = DAYS[(new Date().getDay() + 6) % 7]
   const todayWorkout = WORKOUTS.find(w => w.id === plan[todayName])
   const weekDone = done.filter(d => (Date.now() - new Date(d.date)) / 864e5 < 7)
@@ -884,6 +1014,15 @@ function Dashboard() {
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Dashboard']} />
     <SectionHead eyebrow="Dashboard" title="Your week at a glance" sub="Everything here is saved on this device — log a workout and watch it move." />
+    {!authUser && <Alert title="Sample dashboard">You’re viewing sample data. <Link to="/account" className="inline-link">Sign in</Link> to sync your own progress, bookings and favourites across devices.</Alert>}
+    {done.length === 0 && <Card className="onboarding-card"><CardContent>
+      <h3>👋 Pick your first workout</h3>
+      <p className="muted">No streak yet — that’s fine, every streak starts at day 1. Start with a beginner-friendly session and this dashboard comes alive.</p>
+      <div className="row-gap">
+        <Link to="/workout/full-body-foundation" className="btn btn-default"><Play size={15} /> Full Body Foundation · 45 min</Link>
+        <Link to="/workouts" className="btn btn-outline">Browse all workouts</Link>
+        <Link to="/plan" className="btn btn-outline">Build my week</Link>
+      </div></CardContent></Card>}
     <div className="stat-row">
       <Card><CardContent><strong>{streak} days</strong><span>current streak 🔥</span></CardContent></Card>
       <Card><CardContent><strong>{weekDone.length}/{planned || 4}</strong><span>sessions this week</span></CardContent></Card>
@@ -942,6 +1081,8 @@ function Account() {
   const [user, setUser] = useState(() => load('sf-user', null))
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState('in') // 'in' | 'up'
+  const [showPw, setShowPw] = useState(false)
   // Returning from Google OAuth: surface errors friendly, greet on success,
   // and clean the token/error hash out of the URL. Session itself is picked
   // up by supabase-js (detectSessionInUrl) + onAuthStateChange in the store.
@@ -972,6 +1113,18 @@ function Account() {
     } catch (err) { showToast(err.message || 'Sign-in failed') }
     setBusy(false)
   }
+  const forgotPassword = async () => {
+    if (!form.email) { showToast('Enter your email above first, then tap Forgot password.'); return }
+    setBusy(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(form.email, {
+        redirectTo: window.location.origin + '/account',
+      })
+      if (error) throw error
+      showToast('Password reset email sent — check your inbox 📩')
+    } catch (err) { showToast(err.message || 'Could not send reset email') }
+    setBusy(false)
+  }
   const googleAuth = async () => {
     setBusy(true)
     try {
@@ -996,14 +1149,24 @@ function Account() {
   const displayName = meta.full_name || meta.name || signedIn?.name || signedIn?.email
   const avatarUrl = meta.avatar_url || meta.picture
   const provider = signedIn?.app_metadata?.provider
-  return <main className="wrap section narrow">
+  return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Account']} />
-    <SectionHead eyebrow="Account"
-      title={signedIn ? 'Welcome back' : 'Sign in'}
-      sub={supabaseConfigured
-        ? 'Real accounts via Supabase — your progress, bookings and favourites sync across devices.'
-        : 'Demo account — stored only in your browser. Connect Supabase (see README) for real synced accounts.'} />
-    <Card><CardContent>
+    <div className="account-grid">
+      <div className="account-copy">
+        <SectionHead eyebrow="Account"
+          title={signedIn ? 'Welcome back' : mode === 'up' ? 'Create your account' : 'Sign in'}
+          sub={supabaseConfigured
+            ? 'One account for your training — on every device.'
+            : 'Demo account — stored only in your browser.'} />
+        <ul className="check-list benefit-list">
+          <li><Check size={17} /> Progress, streaks & measurements sync across phone and laptop</li>
+          <li><Check size={17} /> Coach bookings and favourites saved to your account</li>
+          <li><Check size={17} /> Pick up your weekly plan exactly where you left it</li>
+          <li><Check size={17} /> Free consultation booking in under a minute</li>
+        </ul>
+        <p className="muted small">Concept demo by IFE STACK — sample data, nothing is charged.</p>
+      </div>
+      <Card className="account-card"><CardContent>
       {signedIn ? <div className="form">
         <div className="row-gap"><Avatar src={avatarUrl} name={displayName} size={52} />
           <div><strong>{displayName}</strong>
@@ -1021,23 +1184,41 @@ function Account() {
           if (supabaseConfigured) await supabase.auth.signOut()
           save('sf-user', null); setUser(null); showToast('Signed out')
         }}><LogOut size={15} /> Sign out</Button>
-      </div> : supabaseConfigured ? <form className="form" onSubmit={e => { e.preventDefault(); cloudAuth('in') }}>
+      </div> : supabaseConfigured ? <form className="form" onSubmit={e => { e.preventDefault(); cloudAuth(mode) }}>
+        <div className="mode-toggle" role="tablist" aria-label="Sign in or create account">
+          <button type="button" role="tab" aria-selected={mode === 'in'} className={mode === 'in' ? 'mode-active' : ''} onClick={() => setMode('in')}>Sign in</button>
+          <button type="button" role="tab" aria-selected={mode === 'up'} className={mode === 'up' ? 'mode-active' : ''} onClick={() => setMode('up')}>Create account</button>
+        </div>
         <Button type="button" variant="outline" className="btn-block btn-lg" disabled={busy} onClick={googleAuth}>
           <GoogleLogo /> Continue with Google
         </Button>
         <div className="auth-divider"><span>or with email</span></div>
-        <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
-        <div><Label>Password</Label><Input required type="password" minLength={6} placeholder="At least 6 characters" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></div>
-        <Button type="submit" className="btn-block btn-lg" disabled={busy}><Cloud size={16} /> Sign in & sync</Button>
-        <Button type="button" variant="outline" className="btn-block" disabled={busy} onClick={() => cloudAuth('up')}>Create account</Button>
-        <p className="small muted center">Progress, bookings and favourites sync to your account.</p>
+        <div><Label>Email</Label><Input required type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+        <div><Label>Password</Label>
+          <div className="pw-wrap">
+            <Input required type={showPw ? 'text' : 'password'} minLength={6}
+              autoComplete={mode === 'up' ? 'new-password' : 'current-password'}
+              placeholder={mode === 'up' ? 'Choose a password (6+ characters)' : 'Your password'}
+              value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
+            <button type="button" className="pw-toggle" aria-label={showPw ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPw(!showPw)}>{showPw ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
+          {mode === 'up' && <p className="muted small pw-hint">At least 6 characters. You’ll confirm by email.</p>}
+        </div>
+        <Button type="submit" className="btn-block btn-lg" disabled={busy}>
+          <Cloud size={16} /> {busy ? 'Please wait…' : mode === 'up' ? 'Create account' : 'Sign in'}</Button>
+        {mode === 'in' && <button type="button" className="link-btn" disabled={busy} onClick={forgotPassword}>Forgot password?</button>}
+        <p className="small muted center">{mode === 'in'
+          ? <>New here? <button type="button" className="link-btn inline" onClick={() => setMode('up')}>Create an account</button></>
+          : <>Already have an account? <button type="button" className="link-btn inline" onClick={() => setMode('in')}>Sign in</button></>}</p>
       </form> : <form onSubmit={signIn} className="form">
         <div><Label>Name</Label><Input required placeholder="Your name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
         <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
         <Button type="submit" className="btn-block btn-lg">Sign in (demo)</Button>
         <p className="small muted center">No password needed in this concept demo.</p>
       </form>}
-    </CardContent></Card>
+      </CardContent></Card>
+    </div>
   </main>
 }
 
@@ -1051,10 +1232,12 @@ function NotFound() {
 
 export default function App() {
   return <StoreProvider>
+    <ScrollToTop />
     <Header />
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/programs" element={<Programs />} />
+      <Route path="/program/:id" element={<ProgramDetail />} />
       <Route path="/workouts" element={<Workouts />} />
       <Route path="/workout/:id" element={<WorkoutDetail />} />
       <Route path="/plan" element={<Plan />} />

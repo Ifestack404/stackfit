@@ -39,7 +39,7 @@ const ex = (name, sets, reps, rest, note = '') => ({ name, sets, reps, rest, not
 
 export const WORKOUTS = [
   { id: 'full-body-foundation', title: 'Full Body Foundation', goal: 'Strength', level: 'Beginner', equipment: 'Dumbbells', mins: 45, kcal: 320, program: 'strength',
-    img: img('photo-1517836357463-d25dfeac3438'), desc: 'The perfect first session: every major movement pattern, coached cues included.',
+    img: img('photo-1599058917212-d750089bc07e'), desc: 'The perfect first session: every major movement pattern, coached cues included.',
     exercises: [ex('Goblet Squat', 3, '10', 60, 'Chest tall, knees track toes'), ex('Dumbbell Bench Press', 3, '10', 60), ex('One-Arm Row', 3, '12 / side', 45), ex('Romanian Deadlift', 3, '10', 60, 'Hinge, soft knees'), ex('Plank', 3, '40 sec', 45)] },
   { id: 'squat-day', title: 'Squat Day: Heavy Legs', goal: 'Strength', level: 'Intermediate', equipment: 'Barbell', mins: 65, kcal: 480, program: 'strength',
     img: img('photo-1526506118085-60ce8714f8c5'), desc: 'Top set, back-off volume and accessories for legs that carry you.',
@@ -96,22 +96,22 @@ export const WORKOUTS = [
 
 export const COACHES = [
   { id: 'tunde', name: 'Coach Tunde Adebayo', role: 'Head Coach · Strength', city: 'Lagos, Nigeria', years: 9, clients: 'Demo profile',
-    img: img('photo-1507003211169-0a1dd7228f2d'), spec: ['Powerlifting', 'Beginner strength', 'Form coaching'],
+    img: img('photo-1531384441138-2736e62e0919'), spec: ['Powerlifting', 'Beginner strength', 'Form coaching'],
     bio: 'Former competitive powerlifter coaching busy professionals to get strong without living in the gym.' },
   { id: 'maya', name: 'Coach Maya Johnson', role: 'Fat Loss & Conditioning', city: 'Houston, USA', years: 7, clients: 'Demo profile',
-    img: img('photo-1494790108377-be9c29b29330'), spec: ['Fat loss', 'Kettlebell', 'Habit coaching'],
+    img: img('photo-1589156280159-27698a70f29e'), spec: ['Fat loss', 'Kettlebell', 'Habit coaching'],
     bio: 'Maya builds sustainable fat-loss systems for people who have tried every diet and want the last one.' },
   { id: 'chiamaka', name: 'Coach Chiamaka Okafor', role: 'Muscle & Nutrition', city: 'Abuja / Online', years: 6, clients: 'Demo profile',
     img: img('photo-1531123897727-8f129e1688ce'), spec: ['Hypertrophy', 'Meal planning', 'Women’s training'],
     bio: 'Chiamaka pairs hypertrophy programming with Nigerian meal frameworks that still hit your protein target.' },
   { id: 'derek', name: 'Coach Derek Cole', role: 'Home & Athletic Training', city: 'Atlanta, USA', years: 8, clients: 'Demo profile',
-    img: img('photo-1500648767791-00dcc994a43e'), spec: ['Home workouts', 'Athletic performance', 'Mobility'],
+    img: img('photo-1472099645785-5658abf4ff4e'), spec: ['Home workouts', 'Athletic performance', 'Mobility'],
     bio: 'Derek turns small spaces and one pair of dumbbells into serious athletic progress.' },
 ]
 
 export const PLANS = [
   { id: 'starter', name: 'Starter', monthly: 29, blurb: 'Self-guided programs with app tracking.',
-    features: ['All 4 programs', 'Workout library access', 'Progress tracker & streaks', 'BMI / calorie tools', 'Community group'] },
+    features: ['All 8 programs', 'Workout library access', 'Progress tracker & streaks', 'BMI / calorie tools', 'Community group'] },
   { id: 'coaching', name: 'Coaching', monthly: 79, blurb: 'Your own coach, weekly check-ins.', tag: 'Most popular',
     features: ['Everything in Starter', 'Personal coach + weekly check-in', 'Custom meal framework', 'Form-check video reviews', 'WhatsApp support (Lagos & US hours)'] },
   { id: 'elite', name: 'Elite 1-on-1', monthly: 149, blurb: 'Full white-glove transformation coaching.',
