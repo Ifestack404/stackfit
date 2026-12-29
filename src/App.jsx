@@ -3,9 +3,11 @@ import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams }
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, ChevronRight, Clock, Dumbbell, Flame,
   Heart, Home, LayoutDashboard, Menu, Moon, Play, Pause, Plus, RotateCcw, Search, Sun,
-  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star,
+  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star, Download, Video, Cloud, LogOut,
 } from 'lucide-react'
 import { PROGRAMS, WORKOUTS, COACHES, PLANS, TESTIMONIALS, FAQS, DAYS, GOALS, LEVELS, EQUIPMENT } from './data.js'
+import { videoForExercise } from './videos.js'
+import { supabase, supabaseConfigured } from './supabase.js'
 import {
   Button, Badge, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
   Input, Textarea, Label, Separator, Avatar, Progress, Alert, Tabs, Accordion, Dialog,
@@ -37,7 +39,65 @@ function StoreProvider({ children }) {
   ]))
   const [bookings, setBookings] = useState(() => load('sf-bookings', []))
   const [toast, setToast] = useState('')
+  const [authUser, setAuthUser] = useState(null)
   const toastTimer = useRef(null)
+  const syncing = useRef(false)
+
+  // Supabase auth (optional — demo works without it, on localStorage)
+  useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getSession().then(({ data }) => setAuthUser(data.session?.user || null))
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => setAuthUser(session?.user || null))
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  // On sign-in: pull cloud rows and merge with local data
+  useEffect(() => {
+    if (!supabase || !authUser) return
+    syncing.current = true
+    ;(async () => {
+      try {
+        const [pr, bk, fv] = await Promise.all([
+          supabase.from('progress_entries').select('*').eq('user_id', authUser.id),
+          supabase.from('bookings').select('*').eq('user_id', authUser.id),
+          supabase.from('favourites').select('*').eq('user_id', authUser.id),
+        ])
+        if (pr.data?.length) setProgress(local => {
+          const byDate = Object.fromEntries(local.map(x => [x.date, x]))
+          pr.data.forEach(r => { byDate[r.entry_date] = { date: r.entry_date, weight: Number(r.weight), waist: Number(r.waist) || 0, chest: Number(r.chest) || 0 } })
+          return Object.values(byDate)
+        })
+        if (bk.data?.length) setBookings(local => {
+          const refs = new Set(local.map(b => b.ref))
+          return [...local, ...bk.data.filter(r => !refs.has(r.ref)).map(r => ({
+            ref: r.ref, coach: r.coach_id, coachName: r.coach_name, date: r.booking_date,
+            time: r.booking_time, goal: r.goal, note: r.note || '', name: '', email: authUser.email }))]
+        })
+        if (fv.data?.length) setFavs(local => [...new Set([...local, ...fv.data.map(r => r.workout_id)])])
+        showToast('Synced with your account ☁️')
+      } catch { /* offline / tables not created yet: local data still works */ }
+      syncing.current = false
+    })()
+  }, [authUser?.id])
+
+  // Push local changes to Supabase when signed in
+  useEffect(() => {
+    if (!supabase || !authUser || syncing.current) return
+    const rows = progress.map(x => ({ user_id: authUser.id, entry_date: x.date, weight: x.weight, waist: x.waist || null, chest: x.chest || null }))
+    if (rows.length) supabase.from('progress_entries').upsert(rows, { onConflict: 'user_id,entry_date' }).then(() => {}, () => {})
+  }, [progress, authUser?.id])
+  useEffect(() => {
+    if (!supabase || !authUser || syncing.current || !bookings.length) return
+    const rows = bookings.map(b => ({ user_id: authUser.id, ref: b.ref, coach_id: b.coach, coach_name: b.coachName, booking_date: b.date || null, booking_time: b.time, goal: b.goal, note: b.note || '' }))
+    supabase.from('bookings').upsert(rows, { onConflict: 'user_id,ref' }).then(() => {}, () => {})
+  }, [bookings, authUser?.id])
+  useEffect(() => {
+    if (!supabase || !authUser || syncing.current) return
+    ;(async () => {
+      await supabase.from('favourites').delete().eq('user_id', authUser.id)
+      if (favs.length) await supabase.from('favourites').insert(favs.map(id => ({ user_id: authUser.id, workout_id: id })))
+    })().catch(() => {})
+  }, [favs, authUser?.id])
 
   useEffect(() => save('sf-currency', currency), [currency])
   useEffect(() => save('sf-favs', favs), [favs])
@@ -71,7 +131,7 @@ function StoreProvider({ children }) {
   }, [done])
 
   const value = { currency, setCurrency, dark, setDark, favs, toggleFav, done, completeWorkout,
-    plan, setPlan, progress, setProgress, bookings, setBookings, toast, showToast, money, streak }
+    plan, setPlan, progress, setProgress, bookings, setBookings, toast, showToast, money, streak, authUser }
   return <Store.Provider value={value}>{children}<Toast toast={toast} /></Store.Provider>
 }
 
@@ -122,6 +182,7 @@ function Footer() {
         <p>Built by <strong>IFE STACK</strong> — MVPs, web apps & automations for startups and businesses.</p>
         <a className="btn btn-default btn-sm" href={PORTFOLIO} target="_blank" rel="noreferrer">Hire IFE STACK <ArrowRight size={15} /></a>
         <a className="footer-wa" href={WA} target="_blank" rel="noreferrer">WhatsApp: 08055246808</a>
+        <InstallApp />
       </div>
     </div>
     <div className="wrap footer-base">© 2026 StackFit concept demo · Built by IFE STACK · Demo data only, nothing is charged.</div>
@@ -391,12 +452,41 @@ function RestTimer({ seconds }) {
   </div>
 }
 
+function ExerciseVideo({ name }) {
+  const [playing, setPlaying] = useState(false)
+  const v = videoForExercise(name)
+  if (playing) return <div className="video-wrap">
+    <iframe src={`https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0`}
+      title={`${name} form video — ${v.title}`} loading="lazy" allowFullScreen
+      allow="accelerometer; autoplay; encrypted-media; picture-in-picture" />
+  </div>
+  return <button type="button" className="video-poster" onClick={() => setPlaying(true)}
+    aria-label={`Play form video for ${name}`}>
+    <img src={`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`} alt="" loading="lazy" />
+    <span className="video-play"><Play size={26} fill="currentColor" /></span>
+    <span className="video-caption"><Video size={14} /> Watch form · {v.title}</span>
+  </button>
+}
+
+function InstallApp() {
+  const [prompt, setPrompt] = useState(null)
+  useEffect(() => {
+    const h = e => { e.preventDefault(); setPrompt(e) }
+    window.addEventListener('beforeinstallprompt', h)
+    return () => window.removeEventListener('beforeinstallprompt', h)
+  }, [])
+  if (!prompt) return null
+  return <button className="btn btn-outline btn-sm" onClick={async () => { prompt.prompt(); setPrompt(null) }}>
+    <Download size={15} /> Install StackFit app</button>
+}
+
 function WorkoutDetail() {
   const { id } = useParams()
   const { favs, toggleFav, completeWorkout, plan, setPlan, showToast } = useStore()
   const [checked, setChecked] = useState({})
   const [rest, setRest] = useState(60)
   const [addDay, setAddDay] = useState('Monday')
+  const [openVideo, setOpenVideo] = useState(0)
   const w = WORKOUTS.find(x => x.id === id)
   if (!w) return <main className="wrap section"><Card><CardContent className="empty">
     <h3>Workout not found</h3><Link to="/workouts" className="btn btn-default">Back to library</Link>
@@ -423,7 +513,7 @@ function WorkoutDetail() {
         </div>
         <Card>
           <CardHeader><CardTitle>Exercises</CardTitle>
-            <CardDescription>Tick each exercise off, rest with the timer, then log the workout.</CardDescription></CardHeader>
+            <CardDescription>Tap Form video to watch each movement, tick exercises off, rest with the timer, then log the workout.</CardDescription></CardHeader>
           <CardContent>
             <div className="row-between"><span className="small muted">{doneCount}/{w.exercises.length} done</span><strong>{pct}%</strong></div>
             <Progress value={pct} />
@@ -438,7 +528,10 @@ function WorkoutDetail() {
                   <div className="exercise-meta">
                     <span>{e.sets} × {e.reps}</span>
                     <button className="rest-chip" onClick={() => setRest(e.rest)}>Rest {e.rest}s</button>
+                    <button className="rest-chip video-chip" onClick={() => setOpenVideo(openVideo === i ? -1 : i)}>
+                      <Video size={13} /> {openVideo === i ? 'Hide video' : 'Form video'}</button>
                   </div>
+                  {openVideo === i && <ExerciseVideo name={e.name} />}
                 </div>)}
             </div>
             <Separator />
@@ -836,28 +929,58 @@ function Dashboard() {
 }
 
 function Account() {
-  const { showToast } = useStore()
+  const { showToast, authUser } = useStore()
   const [user, setUser] = useState(() => load('sf-user', null))
-  const [form, setForm] = useState({ name: '', email: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '' })
+  const [busy, setBusy] = useState(false)
   const signIn = e => {
     e.preventDefault()
     const u = { name: form.name || 'StackFit Member', email: form.email }
     save('sf-user', u); setUser(u); showToast('Signed in (demo) ✓')
   }
+  const cloudAuth = async mode => {
+    setBusy(true)
+    try {
+      const fn = mode === 'up' ? 'signUp' : 'signInWithPassword'
+      const { data, error } = await supabase.auth[fn]({ email: form.email, password: form.password })
+      if (error) throw error
+      showToast(mode === 'up' && !data.session
+        ? 'Check your email to confirm your account 📩'
+        : 'Signed in — progress, bookings & favourites now sync ☁️')
+    } catch (err) { showToast(err.message || 'Sign-in failed') }
+    setBusy(false)
+  }
+  const signedIn = supabaseConfigured ? authUser : user
   return <main className="wrap section narrow">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Account']} />
-    <SectionHead eyebrow="Account" title={user ? `Welcome back, ${user.name.split(' ')[0]}` : 'Sign in'} sub="Demo account — stored only in your browser. A live version uses real auth with synced plans across devices." />
+    <SectionHead eyebrow="Account"
+      title={signedIn ? 'Welcome back' : 'Sign in'}
+      sub={supabaseConfigured
+        ? 'Real accounts via Supabase — your progress, bookings and favourites sync across devices.'
+        : 'Demo account — stored only in your browser. Connect Supabase (see README) for real synced accounts.'} />
     <Card><CardContent>
-      {user ? <div className="form">
-        <div className="row-gap"><Avatar name={user.name} size={52} /><div><strong>{user.name}</strong><div className="muted small">{user.email}</div></div></div>
+      {signedIn ? <div className="form">
+        <div className="row-gap"><Avatar name={signedIn.email || signedIn.name} size={52} />
+          <div><strong>{signedIn.name || signedIn.email}</strong>
+          <div className="muted small">{supabaseConfigured ? '☁️ Synced account' : signedIn.email}</div></div></div>
         <Separator />
         <div className="chip-row">
           <Link to="/dashboard" className="btn btn-default btn-sm">Dashboard</Link>
           <Link to="/plan" className="btn btn-outline btn-sm">My plan</Link>
           <Link to="/progress" className="btn btn-outline btn-sm">Progress</Link>
+          <InstallApp />
         </div>
-        <Button variant="ghost" onClick={() => { save('sf-user', null); setUser(null); showToast('Signed out') }}>Sign out</Button>
-      </div> : <form onSubmit={signIn} className="form">
+        <Button variant="ghost" onClick={async () => {
+          if (supabaseConfigured) await supabase.auth.signOut()
+          save('sf-user', null); setUser(null); showToast('Signed out')
+        }}><LogOut size={15} /> Sign out</Button>
+      </div> : supabaseConfigured ? <form className="form" onSubmit={e => { e.preventDefault(); cloudAuth('in') }}>
+        <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+        <div><Label>Password</Label><Input required type="password" minLength={6} placeholder="At least 6 characters" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></div>
+        <Button type="submit" className="btn-block btn-lg" disabled={busy}><Cloud size={16} /> Sign in & sync</Button>
+        <Button type="button" variant="outline" className="btn-block" disabled={busy} onClick={() => cloudAuth('up')}>Create account</Button>
+        <p className="small muted center">Progress, bookings and favourites sync to your account.</p>
+      </form> : <form onSubmit={signIn} className="form">
         <div><Label>Name</Label><Input required placeholder="Your name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
         <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
         <Button type="submit" className="btn-block btn-lg">Sign in (demo)</Button>
