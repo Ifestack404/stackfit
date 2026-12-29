@@ -267,7 +267,7 @@ const SectionHead = ({ eyebrow, title, sub }) =>
 // Paystack checkout dialog. item: { key, title, priceUsd, blurb }
 // Paystack charges NGN (kobo); the USD toggle is display-only.
 function CheckoutDialog({ item, onClose }) {
-  const { money, ngnOf, authUser, grantEntitlement, showToast } = useStore()
+  const { money, currency, ngnOf, authUser, grantEntitlement, showToast } = useStore()
   const [email, setEmail] = useState(authUser?.email || '')
   const [state, setState] = useState('idle') // idle | paying | verifying | success | error
   const [message, setMessage] = useState('')
@@ -309,7 +309,7 @@ function CheckoutDialog({ item, onClose }) {
     </div> : <form className="form" onSubmit={pay}>
       <p className="muted">{item.blurb}</p>
       <div className="row-between"><span>{item.title}</span>
-        <strong>₦{amountNgn.toLocaleString()} <span className="muted small">({money(item.priceUsd)} display)</span></strong></div>
+        <strong>₦{amountNgn.toLocaleString()}{currency === 'USD' && <> <span className="muted small">({money(item.priceUsd)} display)</span></>}</strong></div>
       <Separator />
       {!paystackConfigured && <Alert title="Payments not configured yet">Paystack keys have not been added to this deployment yet, so checkout is disabled. Free workouts stay free — premium content unlocks once payments are switched on.</Alert>}
       {paystackConfigured && paystackTestMode && <Alert title="Test mode">This deployment uses Paystack test keys — pay by test card 4084 0840 8408 4081 (any future expiry, CVV 408) or choose bank transfer / USSD in the checkout. No real money moves.</Alert>}
