@@ -3,11 +3,12 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams, useS
 import {
   Activity, ArrowRight, BarChart3, CalendarDays, Check, ChevronRight, Clock, Dumbbell, Flame,
   Heart, Home, LayoutDashboard, Menu, Moon, Play, Pause, Plus, RotateCcw, Search, Sun,
-  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star, Download, Video, Cloud, LogOut, Eye, EyeOff, SlidersHorizontal, UserRound,
+  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star, Download, Video, Cloud, LogOut, Eye, EyeOff, SlidersHorizontal, UserRound, Lock, CreditCard, ShieldCheck,
 } from 'lucide-react'
 import { PROGRAMS, WORKOUTS, COACHES, PLANS, TESTIMONIALS, FAQS, DAYS, GOALS, LEVELS, EQUIPMENT } from './data.js'
 import { videoForExercise } from './videos.js'
 import { supabase, supabaseConfigured, googleAuthEnabled } from './supabase.js'
+import { paystackConfigured, paystackTestMode, openPaystackCheckout, verifyPayment, makeReference } from './payments.js'
 import {
   Button, Badge, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
   Input, Textarea, Label, Separator, Avatar, Progress, Alert, Tabs, Accordion, Dialog,
@@ -63,6 +64,7 @@ function StoreProvider({ children }) {
     { date: '2026-12-22', weight: 82.4, waist: 89, chest: 103 },
   ]))
   const [bookings, setBookings] = useState(() => load('sf-bookings', []))
+  const [entitlements, setEntitlements] = useState(() => load('sf-entitlements', [])) // {key, reference, amountKobo, email, at}
   const [toast, setToast] = useState('')
   const [authUser, setAuthUser] = useState(null)
   const toastTimer = useRef(null)
@@ -82,10 +84,11 @@ function StoreProvider({ children }) {
     syncing.current = true
     ;(async () => {
       try {
-        const [pr, bk, fv] = await Promise.all([
+        const [pr, bk, fv, en] = await Promise.all([
           supabase.from('progress_entries').select('*').eq('user_id', authUser.id),
           supabase.from('bookings').select('*').eq('user_id', authUser.id),
           supabase.from('favourites').select('*').eq('user_id', authUser.id),
+          supabase.from('entitlements').select('*').eq('user_id', authUser.id),
         ])
         if (pr.data?.length) setProgress(local => {
           const byDate = Object.fromEntries(local.map(x => [x.date, x]))
@@ -99,6 +102,19 @@ function StoreProvider({ children }) {
             time: r.booking_time, goal: r.goal, note: r.note || '', name: '', email: authUser.email }))]
         })
         if (fv.data?.length) setFavs(local => [...new Set([...local, ...fv.data.map(r => r.workout_id)])])
+        // Restore purchases: cloud entitlements merge into local, and any
+        // local-only purchase (paid before sign-in) is pushed up.
+        const cloud = (en.data || []).map(r => ({ key: r.entitlement_key, reference: r.reference, amountKobo: r.amount_kobo, email: r.email, at: r.created_at }))
+        setEntitlements(local => {
+          const byKey = Object.fromEntries(local.map(e => [e.key, e]))
+          cloud.forEach(e => { byKey[e.key] = e })
+          const merged = Object.values(byKey)
+          merged.filter(e => e.reference && !cloud.some(c => c.reference === e.reference)).forEach(e => {
+            supabase.from('entitlements').insert({ user_id: authUser.id, entitlement_key: e.key, reference: e.reference, amount_kobo: e.amountKobo || null, currency: 'NGN', email: e.email || authUser.email }).then(() => {}, () => {})
+            supabase.from('payments').insert({ user_id: authUser.id, reference: e.reference, entitlement_key: e.key, amount_kobo: e.amountKobo || 0, currency: 'NGN', email: e.email || authUser.email, status: 'success' }).then(() => {}, () => {})
+          })
+          return merged
+        })
         showToast('Synced with your account ☁️')
       } catch { /* offline / tables not created yet: local data still works */ }
       syncing.current = false
@@ -130,6 +146,7 @@ function StoreProvider({ children }) {
   useEffect(() => save('sf-plan', plan), [plan])
   useEffect(() => save('sf-progress', progress), [progress])
   useEffect(() => save('sf-bookings', bookings), [bookings])
+  useEffect(() => save('sf-entitlements', entitlements), [entitlements])
   useEffect(() => {
     document.documentElement.classList.toggle('sf-dark', dark)
     try { localStorage.setItem('sf-theme', dark ? 'dark' : 'light') } catch {}
@@ -143,6 +160,22 @@ function StoreProvider({ children }) {
     ? '₦' + (Math.round(usd * RATE / 500) * 500).toLocaleString()
     : '$' + usd
   const toggleFav = id => setFavs(f => f.includes(id) ? f.filter(x => x !== id) : [...f, id])
+  const ngnOf = usd => Math.round(usd * RATE / 500) * 500
+  const hasEntitlement = key => entitlements.some(e => e.key === key)
+  const hasMembership = entitlements.some(e => e.key.startsWith('plan:'))
+  // A premium workout/program unlocks with any membership, or by buying
+  // that program. Free content is never locked.
+  const programUnlocked = p => !p.premium || hasMembership || hasEntitlement(`program:${p.id}`)
+  const workoutUnlocked = w => !w.premium || hasMembership || hasEntitlement(`program:${w.program}`)
+  const grantEntitlement = async entry => {
+    setEntitlements(local => [...local.filter(e => e.key !== entry.key), entry])
+    if (supabase && authUser) {
+      try {
+        await supabase.from('entitlements').insert({ user_id: authUser.id, entitlement_key: entry.key, reference: entry.reference, amount_kobo: entry.amountKobo || null, currency: 'NGN', email: entry.email || authUser.email })
+        await supabase.from('payments').insert({ user_id: authUser.id, reference: entry.reference, entitlement_key: entry.key, amount_kobo: entry.amountKobo || 0, currency: 'NGN', email: entry.email || authUser.email, status: 'success' })
+      } catch { /* tables not created yet: local entitlement still unlocks on this device */ }
+    }
+  }
   const completeWorkout = id => {
     setDone(d => [...d, { id, date: todayKey() }])
     showToast('Workout logged. Streak updated 🔥')
@@ -156,7 +189,8 @@ function StoreProvider({ children }) {
   }, [done])
 
   const value = { currency, setCurrency, dark, setDark, favs, toggleFav, done, completeWorkout,
-    plan, setPlan, progress, setProgress, bookings, setBookings, toast, showToast, money, streak, authUser }
+    plan, setPlan, progress, setProgress, bookings, setBookings, toast, showToast, money, streak, authUser,
+    entitlements, hasEntitlement, hasMembership, programUnlocked, workoutUnlocked, grantEntitlement, ngnOf }
   return <Store.Provider value={value}>{children}<Toast toast={toast} /></Store.Provider>
 }
 
@@ -212,7 +246,7 @@ function Footer() {
         <InstallApp />
       </div>
     </div>
-    <div className="wrap footer-base">© 2026 StackFit · Concept demo built by IFE STACK · Sample data, nothing is charged.</div>
+    <div className="wrap footer-base">© 2026 StackFit · Concept demo built by IFE STACK · Premium unlocks via Paystack</div>
   </footer>
 }
 
@@ -229,19 +263,86 @@ function TabBar() {
 const SectionHead = ({ eyebrow, title, sub }) =>
   <div className="section-head"><Badge variant="soft">{eyebrow}</Badge><h2>{title}</h2>{sub && <p>{sub}</p>}</div>
 
+
+// Paystack checkout dialog. item: { key, title, priceUsd, blurb }
+// Paystack charges NGN (kobo); the USD toggle is display-only.
+function CheckoutDialog({ item, onClose }) {
+  const { money, ngnOf, authUser, grantEntitlement, showToast } = useStore()
+  const [email, setEmail] = useState(authUser?.email || '')
+  const [state, setState] = useState('idle') // idle | paying | verifying | success | error
+  const [message, setMessage] = useState('')
+  const [receipt, setReceipt] = useState(null)
+  useEffect(() => { if (authUser?.email) setEmail(authUser.email) }, [authUser?.email])
+  if (!item) return null
+  const amountNgn = ngnOf(item.priceUsd)
+  const pay = async e => {
+    e.preventDefault()
+    if (!paystackConfigured) return
+    setState('paying'); setMessage('')
+    const reference = makeReference(item.key.replace(/[^a-z0-9]/gi, '').slice(0, 10))
+    try {
+      await openPaystackCheckout({
+        email, amountNgn, reference,
+        metadata: { Item: item.title, Entitlement: item.key },
+        onClose: () => { setState('idle'); setMessage('Checkout closed — no payment was taken. Tap Pay when you are ready.') },
+        onSuccess: async ref => {
+          setState('verifying')
+          try {
+            const v = await verifyPayment(ref)
+            if (v.status !== 'success') throw new Error(`Payment status is "${v.status}" — not completed. Reference: ${ref}`)
+            if (v.currency !== 'NGN' || v.amountKobo !== amountNgn * 100)
+              throw new Error(`Amount mismatch — expected ₦${amountNgn.toLocaleString()}, Paystack reported ${v.currency} ${(v.amountKobo / 100).toLocaleString()}. Reference: ${ref}`)
+            await grantEntitlement({ key: item.key, reference: ref, amountKobo: v.amountKobo, email: v.email || email, at: new Date().toISOString() })
+            setReceipt({ reference: ref, amountNgn }); setState('success')
+            showToast('Payment confirmed — unlocked 🎉')
+          } catch (err) { setState('error'); setMessage(err.message) }
+        },
+      })
+    } catch (err) { setState('error'); setMessage(err.message) }
+  }
+  return <Dialog open={!!item} onClose={onClose} title={state === 'success' ? 'You are in 🎉' : `Unlock ${item.title}`}>
+    {state === 'success' ? <div className="form center">
+      <span className="success-mark"><Check size={30} /></span>
+      <p><strong>{item.title}</strong> is unlocked{authUser ? ' and saved to your account — sign in on any device to restore it.' : ' on this device. Sign in to save it to your account.'}</p>
+      <p className="muted small">Receipt reference<br /><strong className="receipt-ref">{receipt.reference}</strong><br />₦{receipt.amountNgn.toLocaleString()} via Paystack{paystackTestMode ? ' · test mode' : ''}</p>
+      <Button className="btn-block btn-lg" onClick={onClose}>Start training</Button>
+    </div> : <form className="form" onSubmit={pay}>
+      <p className="muted">{item.blurb}</p>
+      <div className="row-between"><span>{item.title}</span>
+        <strong>₦{amountNgn.toLocaleString()} <span className="muted small">({money(item.priceUsd)} display)</span></strong></div>
+      <Separator />
+      {!paystackConfigured && <Alert title="Payments not configured yet">Paystack keys have not been added to this deployment yet, so checkout is disabled. Free workouts stay free — premium content unlocks once payments are switched on.</Alert>}
+      {paystackConfigured && paystackTestMode && <Alert title="Test mode">This deployment uses Paystack test keys — use test card 4084 0840 8408 4081, any future expiry, CVV 408. No real money moves.</Alert>}
+      <div><Label>Email for receipt</Label>
+        <Input required type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} /></div>
+      {message && <Alert title={state === 'error' ? 'Payment not completed' : 'Heads up'}>{message}</Alert>}
+      <Button type="submit" className="btn-block btn-lg" disabled={!paystackConfigured || state === 'paying' || state === 'verifying'}>
+        <CreditCard size={17} /> {state === 'verifying' ? 'Verifying payment…' : state === 'paying' ? 'Opening Paystack…' : `Pay ₦${amountNgn.toLocaleString()} with Paystack`}</Button>
+      <p className="small muted center"><ShieldCheck size={13} /> Card, bank transfer or USSD via Paystack. Amount charged in naira; USD price is display-only.</p>
+      {!authUser && <p className="small muted center">Tip: <Link to="/account" className="inline-link">sign in first</Link> so your purchase restores on every device.</p>}
+    </form>}
+  </Dialog>
+}
+
+const LockOverlay = ({ label = 'Premium' }) =>
+  <span className="lock-overlay"><span className="lock-chip"><Lock size={15} /> {label} · Unlock</span></span>
+
 function WorkoutCard({ w }) {
-  const { favs, toggleFav, done } = useStore()
+  const { favs, toggleFav, done, workoutUnlocked } = useStore()
   const fav = favs.includes(w.id)
   const completed = done.some(d => d.id === w.id)
+  const locked = !workoutUnlocked(w)
   return <Card className="workout-card">
     <Link to={`/workout/${w.id}`} className="workout-img">
-      <img src={w.img} alt={w.title} loading="lazy" />
-      <span className="play-chip"><Play size={16} /></span>
+      <img src={w.img} alt={w.title} loading="lazy" className={locked ? 'img-locked' : ''} />
+      {locked ? <LockOverlay /> : <span className="play-chip"><Play size={16} /></span>}
       {completed && <span className="done-chip"><Check size={13} /> Done</span>}
     </Link>
     <CardContent>
       <div className="row-between">
-        <Badge variant="soft">{w.goal}</Badge>
+        <span className="chip-row">{w.premium
+          ? <Badge>{locked ? '🔒 Premium' : '⭐ Premium · Unlocked'}</Badge>
+          : <Badge variant="soft">Free</Badge>}<Badge variant="soft">{w.goal}</Badge></span>
         <button className={`icon-btn fav ${fav ? 'fav-on' : ''}`} aria-label={fav ? 'Remove favourite' : 'Save favourite'}
           onClick={() => toggleFav(w.id)}><Heart size={17} fill={fav ? 'currentColor' : 'none'} /></button>
       </div>
@@ -257,13 +358,17 @@ function WorkoutCard({ w }) {
 }
 
 function ProgramCard({ p }) {
-  const { money } = useStore()
+  const { money, programUnlocked } = useStore()
   const navigate = useNavigate()
+  const locked = !programUnlocked(p)
   return <Card className="program-card">
-    <div className="program-img"><img src={p.img} alt={p.name} loading="lazy" />
-      {p.tag && <span className="tag-chip">{p.tag}</span>}</div>
+    <div className="program-img"><img src={p.img} alt={p.name} loading="lazy" className={locked ? 'img-locked' : ''} />
+      {p.tag && <span className="tag-chip">{p.tag}</span>}
+      {locked && <LockOverlay label="Premium program" />}</div>
     <CardContent>
-      <div className="row-between"><Badge variant="soft">{p.goal}</Badge>
+      <div className="row-between"><span className="chip-row">{p.premium
+          ? <Badge>{locked ? '🔒 Premium' : '⭐ Premium · Unlocked'}</Badge>
+          : <Badge variant="soft">Free</Badge>}<Badge variant="soft">{p.goal}</Badge></span>
         <span className="muted small">{p.weeks} weeks · {p.sessions}</span></div>
       <CardTitle>{p.name}</CardTitle>
       <CardDescription>{p.desc}</CardDescription>
@@ -275,7 +380,7 @@ function ProgramCard({ p }) {
         <span className="muted small nowrap">{p.level}</span>
       </div>
       <div className="card-cta-row">
-        <Button size="sm" onClick={() => navigate(`/program/${p.id}`)}>Enroll now</Button>
+        <Button size="sm" onClick={() => navigate(`/program/${p.id}`)}>{locked ? <><Lock size={14} /> Unlock</> : p.premium ? 'Start program' : 'Enroll free'}</Button>
         <Button size="sm" variant="outline" onClick={() => navigate(`/workouts?goal=${encodeURIComponent(p.goal)}`)}>Workouts</Button>
       </div>
     </CardContent>
@@ -432,7 +537,7 @@ function Programs() {
     {list.length ? <div className="grid grid-3">{list.map(p => <ProgramCard key={p.id} p={p} />)}</div>
       : <Card><CardContent className="empty"><h3>No programs match</h3>
           <Button variant="outline" onClick={() => { setGoal('All'); setLevel('All') }}>Clear filters</Button></CardContent></Card>}
-    <Alert title="Demo note">Program prices are sample prices for this concept demo. A live version connects Paystack (NGN) and Stripe (USD) checkout.</Alert>
+    <Alert title="Free vs Premium">Free programs are open to everyone. 🔒 Premium programs unlock when you pay with Paystack (₦) or join any membership — your access is saved to your account.</Alert>
   </main>
 }
 
@@ -440,20 +545,26 @@ const PROGRAM_COACH = { strength: 'tunde', fatloss: 'maya', muscle: 'chiamaka', 
 
 function ProgramDetail() {
   const { id } = useParams()
-  const { money, showToast } = useStore()
+  const { money, showToast, programUnlocked, grantEntitlement, authUser } = useStore()
   const [enrolling, setEnrolling] = useState(false)
+  const navigate = useNavigate()
   const p = PROGRAMS.find(x => x.id === id)
   if (!p) return <main className="wrap section"><Card><CardContent className="empty">
     <h3>Program not found</h3><Link to="/programs" className="btn btn-default">All programs</Link></CardContent></Card></main>
   const coach = COACHES.find(c => c.id === PROGRAM_COACH[p.id]) || COACHES[0]
+  const locked = !programUnlocked(p)
   const sessions = WORKOUTS.filter(w => w.program === p.id)
   const included = [...p.points, 'Full workout library with form videos', 'Weekly plan builder', 'Progress tracker, streaks & charts', 'BMI / calorie tools']
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, <Link key="p" to="/programs">Programs</Link>, p.name]} />
     <div className="detail-grid">
       <div>
-        <img className="detail-img" src={p.img} alt={p.name} />
-        <div className="detail-head"><Badge variant="soft">{p.goal}</Badge><h1>{p.name}</h1><p className="muted">{p.desc}</p></div>
+        <div className="detail-img-wrap"><img className={`detail-img ${locked ? 'img-locked' : ''}`} src={p.img} alt={p.name} />
+          {locked && <LockOverlay label="Premium program" />}</div>
+        <div className="detail-head"><span className="chip-row">{p.premium
+          ? <Badge>{locked ? '🔒 Premium' : '⭐ Premium · Unlocked'}</Badge>
+          : <Badge variant="soft">Free program</Badge>}<Badge variant="soft">{p.goal}</Badge></span>
+          <h1>{p.name}</h1><p className="muted">{p.desc}</p></div>
         <div className="meta-row big-meta"><span><CalendarDays size={15} /> {p.weeks} weeks</span>
           <span><Dumbbell size={15} /> {p.sessions}</span><span>{p.level}</span><span>Coach: {coach.name.replace('Coach ', '')}</span></div>
         <Card><CardHeader><CardTitle>What’s included</CardTitle></CardHeader><CardContent>
@@ -467,8 +578,16 @@ function ProgramDetail() {
       <aside className="detail-side sticky-rail">
         <Card><CardContent>
           <div className="price-wrap"><strong className="price big">{money(p.price)}</strong><span className="muted"> / program</span></div>
-          <p className="muted small">{p.weeks} weeks · {p.sessions} · starts any Monday. Sample price for this concept demo.</p>
-          <Button className="btn-block btn-lg" onClick={() => setEnrolling(true)}>Enroll now</Button>
+          <p className="muted small">{p.weeks} weeks · {p.sessions} · starts any Monday.{p.premium ? ' Charged in naira via Paystack; USD shown for display.' : ' Free — no payment needed.'}</p>
+          {locked
+            ? <Button className="btn-block btn-lg" onClick={() => setEnrolling(true)}><Lock size={16} /> Unlock with Paystack</Button>
+            : p.premium
+              ? <Button className="btn-block btn-lg" onClick={() => navigate(`/workouts?goal=${encodeURIComponent(p.goal)}`)}>⭐ Unlocked — start training</Button>
+              : <Button className="btn-block btn-lg" onClick={async () => {
+                  await grantEntitlement({ key: `program:${p.id}`, reference: makeReference('FREE'), amountKobo: 0, email: authUser?.email || null, at: new Date().toISOString() })
+                  showToast(`${p.name} added — free program, starts Monday 🎉`)
+                }}>Enroll free</Button>}
+          {locked && <Link to="/pricing" className="btn btn-outline btn-block">Or unlock everything with membership</Link>}
           <Link to={`/book?coach=${coach.id}`} className="btn btn-outline btn-block">Book free consultation first</Link>
           <Separator />
           <div className="row-gap"><img className="avatar" src={coach.img} alt={coach.name} style={{ width: 52, height: 52, objectFit: 'cover' }} />
@@ -477,16 +596,8 @@ function ProgramDetail() {
         </CardContent></Card>
       </aside>
     </div>
-    <Dialog open={enrolling} onClose={() => setEnrolling(false)} title={`Enroll in ${p.name}`}>
-      <form className="form" onSubmit={e => { e.preventDefault(); setEnrolling(false); showToast(`Demo enrollment complete — ${p.name} starts Monday 🎉`) }}>
-        <div className="row-between"><span>{p.name} · {p.weeks} weeks</span><strong>{money(p.price)}</strong></div>
-        <Separator />
-        <div><Label>Name</Label><Input required placeholder="Your name" /></div>
-        <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" /></div>
-        <Button type="submit" className="btn-block btn-lg">Complete demo enrollment</Button>
-        <p className="small muted center">Demo only — no card details, no charge. Live version: Paystack (₦) / Stripe ($).</p>
-      </form>
-    </Dialog>
+    <CheckoutDialog item={enrolling ? { key: `program:${p.id}`, title: p.name, priceUsd: p.price, blurb: `${p.weeks}-week premium program — unlocks every ${p.name} workout, form videos and the full session plan.` } : null}
+      onClose={() => setEnrolling(false)} />
   </main>
 }
 
@@ -603,7 +714,8 @@ function InstallApp() {
 
 function WorkoutDetail() {
   const { id } = useParams()
-  const { favs, toggleFav, completeWorkout, plan, setPlan, showToast } = useStore()
+  const { favs, toggleFav, completeWorkout, plan, setPlan, showToast, workoutUnlocked, money } = useStore()
+  const [unlocking, setUnlocking] = useState(false)
   const [checked, setChecked] = useState({})
   const [rest, setRest] = useState(60)
   const [addDay, setAddDay] = useState('Monday')
@@ -613,9 +725,57 @@ function WorkoutDetail() {
     <h3>Workout not found</h3><Link to="/workouts" className="btn btn-default">Back to library</Link>
   </CardContent></Card></main>
 
+  const locked = !workoutUnlocked(w)
+  const program = PROGRAMS.find(x => x.id === w.program)
   const doneCount = w.exercises.filter((_, i) => checked[i]).length
   const pct = Math.round(doneCount / w.exercises.length * 100)
   const related = WORKOUTS.filter(x => x.id !== w.id && x.goal === w.goal).slice(0, 3)
+
+
+  if (locked) return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, <Link key="w" to="/workouts">Workouts</Link>, w.title]} />
+    <div className="detail-grid">
+      <div>
+        <div className="detail-img-wrap"><img className="detail-img img-locked" src={w.img} alt={w.title} />
+          <LockOverlay label="Premium workout" /></div>
+        <div className="detail-head"><span className="chip-row"><Badge>🔒 Premium</Badge><Badge variant="soft">{w.goal}</Badge></span>
+          <h1>{w.title}</h1><p className="muted">{w.desc}</p></div>
+        <div className="meta-row big-meta">
+          <span><Clock size={15} /> {w.mins} min</span><span><Flame size={15} /> ~{w.kcal} kcal</span>
+          <span>{w.level}</span><span>{w.equipment}</span><span>{w.exercises.length} exercises</span>
+        </div>
+        <Card className="paywall-card"><CardContent>
+          <span className="success-mark"><Lock size={28} /></span>
+          <h2>This workout is locked</h2>
+          <p className="muted">Exercises, sets/reps and form videos unlock when you buy {program ? <strong>{program.name}</strong> : 'the program'} or join any membership. Free workouts in the library stay free.</p>
+          <ul className="check-list">
+            <li><Check size={16} /> {w.exercises.length} coached exercises with form videos</li>
+            <li><Check size={16} /> Rest timer, logging and streak tracking</li>
+            <li><Check size={16} /> Access saved to your account — restore on any device</li>
+          </ul>
+          {program && <Button className="btn-block btn-lg" onClick={() => setUnlocking(true)}>
+            <Lock size={16} /> Unlock {program.name} — {money(program.price)}</Button>}
+          <Link to="/pricing" className="btn btn-outline btn-block">Unlock everything with membership</Link>
+          <Link to="/workouts" className="btn btn-ghost btn-block">Browse free workouts instead</Link>
+        </CardContent></Card>
+      </div>
+      <aside className="detail-side sticky-rail">
+        <Card><CardHeader><CardTitle>Inside this session</CardTitle>
+          <CardDescription>Preview only — details unlock after payment.</CardDescription></CardHeader>
+          <CardContent><div className="exercise-list">
+            {w.exercises.map((e, i) => <div key={i} className="exercise exercise-locked">
+              <Lock size={16} /><div className="exercise-main"><strong className="blurred">{e.name}</strong>
+              <span className="muted small">Sets, reps & form video locked</span></div></div>)}
+          </div></CardContent></Card>
+      </aside>
+    </div>
+    <CheckoutDialog item={unlocking && program ? { key: `program:${program.id}`, title: program.name, priceUsd: program.price, blurb: `Unlocks ${w.title} and every premium ${program.name} workout.` } : null}
+      onClose={() => setUnlocking(false)} />
+    {related.length > 0 && <section className="section">
+      <SectionHead eyebrow="Keep going" title={`More ${w.goal.toLowerCase()} sessions`} />
+      <div className="grid grid-3">{related.map(r => <WorkoutCard key={r.id} w={r} />)}</div>
+    </section>}
+  </main>
 
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, <Link key="w" to="/workouts">Workouts</Link>, w.title]} />
@@ -959,13 +1119,13 @@ function Book() {
 }
 
 function Pricing() {
-  const { money, currency, showToast } = useStore()
+  const { money, currency, hasEntitlement } = useStore()
   const [yearly, setYearly] = useState(false)
   const [chosen, setChosen] = useState(null)
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Membership']} />
     <SectionHead eyebrow="Membership" title="Simple pricing, both currencies"
-      sub={`Sample prices for this concept demo, shown in ${currency}. Toggle currency in the header. Yearly = 2 months free.`} />
+      sub={`Shown in ${currency}; Paystack charges in naira (₦). Yearly = 2 months free. Membership unlocks every premium program and workout.`} />
     <div className="center"><Switch label="Yearly billing (2 months free)" checked={yearly} onChange={setYearly} /></div>
     <div className="grid grid-3 section">
       {PLANS.map(p => {
@@ -977,29 +1137,20 @@ function Pricing() {
             <CardDescription>{p.blurb}</CardDescription>
             <div className="big-price">{money(price)}<span className="muted small"> / {yearly ? 'year' : 'month'}</span></div>
             <ul className="check-list">{p.features.map(f => <li key={f}><Check size={15} /> {f}</li>)}</ul>
-            <Button variant={p.tag ? 'default' : 'outline'} className="btn-block" onClick={() => setChosen(p)}>
-              Start {p.name}</Button>
+            {hasEntitlement(`plan:${p.id}-${yearly ? 'yearly' : 'monthly'}`)
+              ? <Button variant="outline" className="btn-block" disabled>⭐ {p.name} active</Button>
+              : <Button variant={p.tag ? 'default' : 'outline'} className="btn-block" onClick={() => setChosen(p)}>
+                  <Lock size={15} /> Unlock with {p.name}</Button>}
           </CardContent></Card>
       })}
     </div>
-    <Alert title="Demo checkout">No real payment is taken. A live version connects Paystack for ₦ NGN and Stripe for $ USD, with receipts and cancel-anytime billing.</Alert>
+    <Alert title="Pay with Paystack">Card, bank transfer or USSD in naira. Payment is verified server-side before anything unlocks, and your access is saved to your account for restore on any device.</Alert>
     <section className="section">
       <SectionHead eyebrow="FAQ" title="Questions, answered" />
       <Accordion items={FAQS} />
     </section>
-    <Dialog open={!!chosen} onClose={() => setChosen(null)} title={chosen ? `Start ${chosen.name}` : ''}>
-      {chosen && <div className="form">
-        <p className="muted">{chosen.blurb}</p>
-        <div className="row-between"><span>{chosen.name} · {yearly ? 'Yearly' : 'Monthly'}</span>
-          <strong>{money(yearly ? chosen.monthly * 10 : chosen.monthly)}</strong></div>
-        <Separator />
-        <div><Label>Name</Label><Input placeholder="Your name" /></div>
-        <div><Label>Email</Label><Input type="email" placeholder="you@example.com" /></div>
-        <Button className="btn-block btn-lg" onClick={() => { setChosen(null); showToast('Demo signup complete — welcome to StackFit 🎉') }}>
-          Complete demo signup</Button>
-        <p className="small muted center">Demo only — no card details, no charge.</p>
-      </div>}
-    </Dialog>
+    <CheckoutDialog item={chosen ? { key: `plan:${chosen.id}-${yearly ? 'yearly' : 'monthly'}`, title: `${chosen.name} membership (${yearly ? 'yearly' : 'monthly'})`, priceUsd: yearly ? chosen.monthly * 10 : chosen.monthly, blurb: `${chosen.blurb} Unlocks every premium program and workout.` } : null}
+      onClose={() => setChosen(null)} />
   </main>
 }
 
@@ -1077,7 +1228,7 @@ const GoogleLogo = ({ size = 18 }) => (
 )
 
 function Account() {
-  const { showToast, authUser } = useStore()
+  const { showToast, authUser, entitlements } = useStore()
   const [user, setUser] = useState(() => load('sf-user', null))
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [busy, setBusy] = useState(false)
@@ -1164,7 +1315,7 @@ function Account() {
           <li><Check size={17} /> Pick up your weekly plan exactly where you left it</li>
           <li><Check size={17} /> Free consultation booking in under a minute</li>
         </ul>
-        <p className="muted small">Concept demo by IFE STACK — sample data, nothing is charged.</p>
+        <p className="muted small">Concept demo by IFE STACK — premium content unlocks with Paystack payment.</p>
       </div>
       <Card className="account-card"><CardContent>
       {signedIn ? <div className="form">
@@ -1173,6 +1324,15 @@ function Account() {
           <div className="muted small">{supabaseConfigured
             ? `${signedIn.email} · ☁️ Synced${provider === 'google' ? ' · Google' : ''}`
             : signedIn.email}</div></div></div>
+        <Separator />
+        <div>
+          <strong>Your purchases</strong>
+          {entitlements.length ? <div className="entry-list">{entitlements.map(e =>
+            <div key={e.key} className="entry-row"><span>⭐ {e.key.replace('program:', 'Program · ').replace('plan:', 'Membership · ')}</span>
+            <span className="muted small">{e.amountKobo ? `₦${(e.amountKobo / 100).toLocaleString()} · ` : 'Free · '}{e.reference}</span></div>)}</div>
+            : <p className="muted small">No purchases yet. Premium content you pay for is saved here and restored when you sign in.</p>}
+          <p className="muted small">Restore purchases: sign in with the same account on any device — access returns automatically.</p>
+        </div>
         <Separator />
         <div className="chip-row">
           <Link to="/dashboard" className="btn btn-default btn-sm">Dashboard</Link>

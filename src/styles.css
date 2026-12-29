@@ -367,3 +367,16 @@ input[type=range]{width:100%;accent-color:var(--accent-strong)}
 .link-btn.inline{padding:0;text-decoration:underline}
 @media(max-width:860px){.account-grid{grid-template-columns:1fr;gap:8px}}
 .program-sessions{padding-left:0;padding-right:0}
+
+/* paywall / premium locks */
+.img-locked{filter:blur(3px) brightness(.55);transform:scale(1.04)}
+.lock-overlay{position:absolute;inset:0;display:grid;place-items:center;z-index:2}
+.lock-chip{display:inline-flex;gap:7px;align-items:center;background:var(--accent);color:var(--on-accent);
+  font-weight:800;font-size:.85rem;padding:9px 16px;border-radius:999px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.detail-img-wrap{position:relative;border-radius:20px;overflow:hidden}
+.detail-img-wrap .detail-img{border-radius:0}
+.paywall-card .card-c{display:grid;justify-items:center;text-align:center;gap:8px;padding:34px 26px}
+.paywall-card .check-list{text-align:left}
+.exercise-locked{opacity:.75}
+.blurred{filter:blur(5px);user-select:none}
+.receipt-ref{word-break:break-all}

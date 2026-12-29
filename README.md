@@ -3,10 +3,10 @@
 A complete fitness coaching web app concept built by **IFE STACK** for gyms and
 fitness coaches who currently take bookings and payments by DM.
 
-**Honest label:** this is a concept demo. Coaches, testimonials and prices are
-sample/demo data, bookings and sign-ups are stored only in the visitor's
-browser (localStorage), and no real payment is taken. A client version connects
-real coaches, accounts, and Paystack (NGN) / Stripe (USD) checkout.
+**Honest label:** this is a concept demo. Coaches and testimonials are
+sample/demo data. Premium programs/workouts are locked until paid for with
+Paystack (NGN) or a membership; free content stays free. Until Paystack keys
+are added (below), checkout shows "payments not configured yet".
 
 ## What's inside
 
@@ -27,8 +27,9 @@ real coaches, accounts, and Paystack (NGN) / Stripe (USD) checkout.
 - **Coaches** — 4 demo coach profiles (Lagos, Abuja, Houston, Atlanta)
 - **Booking** — free consultation form with coach/date/time/goal and a
   confirmation reference
-- **Membership** — 3 tiers, monthly/yearly toggle, USD/NGN toggle, demo
-  checkout dialog, FAQ accordion
+- **Membership + Paystack paywall** — 3 tiers, monthly/yearly, Paystack Inline
+  checkout (NGN/kobo, USD display-only), server-side verification, locked
+  premium programs/workouts, entitlements restored on sign-in
 - **Dashboard** — today's session, weekly ring, streak, next booking, recent
   activity
 - **Account** — demo sign-in stored locally
@@ -127,3 +128,35 @@ listing/review — the wrapped app itself is the same StackFit codebase.
 
 Built by [IFE STACK](https://ifeoluwaportfolio-ten.vercel.app/) — MVPs, web
 apps & automations.
+
+## Paystack payments + paywall
+
+Free programs (Home Strong, Engine & Endurance, Move Better Mobility, The
+Comeback Plan) and 10 free workouts are open. Premium programs (Strength
+Foundation, Lean in 12, Muscle Builder, Glute Strength Lab) and 8 premium
+workouts are locked: buying a program unlocks it, any membership unlocks
+everything. Locked workout pages show a preview only — exercises and form
+videos stay hidden until entitled.
+
+How it works: Paystack Inline popup (public key) -> callback reference ->
+`api/paystack-verify.js` verifies with Paystack using the **secret key
+server-side only** -> client checks status/amount/currency -> entitlement
+saved to localStorage and, when signed in, to Supabase `entitlements` +
+`payments` tables (unique reference). Signing in restores purchases.
+
+Setup (keys go in dashboards only — never in chat, never committed):
+
+1. **Paystack Dashboard** (dashboard.paystack.com) -> sign up / log in ->
+   **Settings -> API Keys & Webhooks**. Start with the **test** keys.
+2. **Vercel** -> stackfit project -> Settings -> Environment Variables, add:
+   - `VITE_PAYSTACK_PUBLIC_KEY` = test **public** key (`pk_test_...`)
+   - `PAYSTACK_SECRET_KEY` = test **secret** key (`sk_test_...`, no VITE_ prefix)
+3. **Supabase** -> SQL Editor -> paste
+   [`supabase/payments-schema.sql`](supabase/payments-schema.sql) -> Run.
+4. **Redeploy** on Vercel, then test: unlock a premium program with test
+   card `4084 0840 8408 4081`, any future expiry, CVV `408`.
+5. When ready for real money, swap both Vercel values to the **live** keys
+   (`pk_live_...` / `sk_live_...`) and redeploy. Optional: Paystack ->
+   Settings -> API Keys & Webhooks -> set webhook URL to
+   `https://stackfit-cyan.vercel.app/api/paystack-verify` for dashboard
+   visibility (the app verifies via the callback, so this is not required).
