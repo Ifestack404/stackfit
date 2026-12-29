@@ -1,0 +1,138 @@
+const img = id => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1100&q=80`
+
+export const PROGRAMS = [
+  { id: 'strength', name: 'Strength Foundation', goal: 'Strength', weeks: 8, level: 'All levels', sessions: '4 / week', price: 49,
+    img: img('photo-1517836357463-d25dfeac3438'), tag: 'Most popular',
+    desc: 'Barbell-first coaching to add real kilos to your squat, bench and deadlift — with form checks every week.',
+    points: ['Progressive overload plan', 'Weekly form-check videos', 'Gym or home-gym tracks'] },
+  { id: 'fatloss', name: 'Lean in 12', goal: 'Fat loss', weeks: 12, level: 'Beginner friendly', sessions: '5 / week', price: 59,
+    img: img('photo-1571019613454-1cb2f99b2d8b'), tag: 'Coach-led',
+    desc: 'Sustainable fat loss without starving: strength circuits, daily steps target and a Nigerian + American meal framework.',
+    points: ['Calorie & protein targets', 'Meal framework (jollof-friendly)', 'Weekly weigh-in check-ins'] },
+  { id: 'muscle', name: 'Muscle Builder', goal: 'Muscle', weeks: 10, level: 'Intermediate', sessions: '5 / week', price: 59,
+    img: img('photo-1583454110551-21f2fa2afe61'), tag: 'Hypertrophy',
+    desc: 'Push / pull / legs volume blocks, pump finishers and a surplus plan built around food you actually enjoy.',
+    points: ['PPL split with deloads', 'Arm & shoulder specialisation', 'Supplement guidance, no hype'] },
+  { id: 'home', name: 'Home Strong', goal: 'Home workout', weeks: 6, level: 'All levels', sessions: '3–4 / week', price: 29,
+    img: img('photo-1544367567-0f2fcb009e0b'), tag: 'No gym needed',
+    desc: 'Dumbbells or just bodyweight in your living room in Lagos or Houston — 30-minute sessions that still progress.',
+    points: ['Bodyweight + dumbbell options', '30-minute sessions', 'Joint-friendly progressions'] },
+  { id: 'endurance', name: 'Engine & Endurance', goal: 'Fat loss', weeks: 8, level: 'Intermediate', sessions: '4 / week', price: 45,
+    img: img('photo-1538805060514-97d9cc17730c'), tag: 'Conditioning',
+    desc: 'Run, bike and row intervals plus strength maintenance so you get fitter without losing muscle.',
+    points: ['Interval progressions', 'Zone 2 guidance', 'Race-day pacing plans'] },
+  { id: 'mobility', name: 'Move Better Mobility', goal: 'Home workout', weeks: 4, level: 'All levels', sessions: 'Daily 15 min', price: 19,
+    img: img('photo-1506126613408-eca07ce68773'), tag: 'Desk-worker fix',
+    desc: 'Daily mobility flows for hips, spine and shoulders — built for desk workers and drivers.',
+    points: ['15-minute daily flows', 'Posture reset routines', 'No equipment needed'] },
+  { id: 'glutes', name: 'Glute Strength Lab', goal: 'Muscle', weeks: 8, level: 'All levels', sessions: '3 / week', price: 49,
+    img: img('photo-1518310383802-640c2de311b2'), tag: 'Specialisation',
+    desc: 'Hip thrust progressions, RDLs and single-leg work for strong, built glutes.',
+    points: ['Hip thrust progression', 'Single-leg strength', 'Home or gym tracks'] },
+  { id: 'comeback', name: 'The Comeback Plan', goal: 'Strength', weeks: 6, level: 'Beginner friendly', sessions: '3 / week', price: 39,
+    img: img('photo-1574680178050-55c6a6a96e0a'), tag: 'Restart friendly',
+    desc: 'Returning after a break, baby or injury layoff? Rebuild gently with coach check-ins.',
+    points: ['Gradual load ramp', 'Joint-friendly options', 'Confidence-first coaching'] },
+]
+
+const ex = (name, sets, reps, rest, note = '') => ({ name, sets, reps, rest, note })
+
+export const WORKOUTS = [
+  { id: 'full-body-foundation', title: 'Full Body Foundation', goal: 'Strength', level: 'Beginner', equipment: 'Dumbbells', mins: 45, kcal: 320, program: 'strength',
+    img: img('photo-1517836357463-d25dfeac3438'), desc: 'The perfect first session: every major movement pattern, coached cues included.',
+    exercises: [ex('Goblet Squat', 3, '10', 60, 'Chest tall, knees track toes'), ex('Dumbbell Bench Press', 3, '10', 60), ex('One-Arm Row', 3, '12 / side', 45), ex('Romanian Deadlift', 3, '10', 60, 'Hinge, soft knees'), ex('Plank', 3, '40 sec', 45)] },
+  { id: 'squat-day', title: 'Squat Day: Heavy Legs', goal: 'Strength', level: 'Intermediate', equipment: 'Barbell', mins: 65, kcal: 480, program: 'strength',
+    img: img('photo-1526506118085-60ce8714f8c5'), desc: 'Top set, back-off volume and accessories for legs that carry you.',
+    exercises: [ex('Back Squat', 4, '5', 120, 'Brace before every rep'), ex('Leg Press', 3, '10', 90), ex('Walking Lunge', 3, '12 / leg', 60), ex('Leg Curl', 3, '12', 60), ex('Standing Calf Raise', 4, '15', 45)] },
+  { id: 'deadlift-power', title: 'Deadlift Power Hour', goal: 'Strength', level: 'Advanced', equipment: 'Barbell', mins: 70, kcal: 520, program: 'strength',
+    img: img('photo-1605296867304-46d5465a13f1'), desc: 'Heavy pulls, paused work and grip finishers for a bigger total.',
+    exercises: [ex('Deadlift', 5, '3', 150, 'Push the floor away'), ex('Paused Deadlift', 3, '4', 120), ex('Barbell Row', 4, '8', 90), ex('Hip Thrust', 3, '10', 60), ex('Farmer Carry', 3, '40 m', 60)] },
+  { id: 'fat-burn-circuit', title: 'Fat-Burn Circuit 30', goal: 'Fat loss', level: 'Beginner', equipment: 'Bodyweight', mins: 30, kcal: 340, program: 'fatloss',
+    img: img('photo-1518611012118-696072aa579a'), desc: 'Low-impact, high sweat. No jumping, apartment friendly.',
+    exercises: [ex('Bodyweight Squat', 4, '40 sec', 20), ex('Incline Push-Up', 4, '40 sec', 20), ex('Reverse Lunge', 4, '40 sec', 20), ex('Mountain Climber (slow)', 4, '40 sec', 20), ex('Glute Bridge', 4, '40 sec', 20)] },
+  { id: 'kettlebell-sweat', title: 'Kettlebell Sweat Session', goal: 'Fat loss', level: 'Intermediate', equipment: 'Kettlebell', mins: 40, kcal: 460, program: 'fatloss',
+    img: img('photo-1594381898411-846e7d193883'), desc: 'Swings, cleans and carries — conditioning that builds muscle too.',
+    exercises: [ex('Kettlebell Swing', 5, '15', 60, 'Snap the hips'), ex('Goblet Squat', 4, '10', 45), ex('Single-Arm Press', 3, '8 / side', 45), ex('Kettlebell Deadlift', 4, '12', 60), ex('Suitcase Carry', 3, '30 m / side', 45)] },
+  { id: 'push-day', title: 'Push Day: Chest & Shoulders', goal: 'Muscle', level: 'Intermediate', equipment: 'Barbell', mins: 60, kcal: 410, program: 'muscle',
+    img: img('photo-1581009146145-b5ef050c2e1e'), desc: 'Heavy press first, then volume for chest, delts and triceps.',
+    exercises: [ex('Barbell Bench Press', 4, '6', 120), ex('Incline Dumbbell Press', 3, '10', 75), ex('Seated Shoulder Press', 3, '10', 75), ex('Cable Lateral Raise', 4, '15', 45), ex('Rope Pushdown', 3, '14', 45)] },
+  { id: 'pull-day', title: 'Pull Day: Back & Biceps', goal: 'Muscle', level: 'Intermediate', equipment: 'Full gym', mins: 60, kcal: 400, program: 'muscle',
+    img: img('photo-1541534741688-6078c6bfb5c5'), desc: 'Width and thickness: pull-ups, rows and a biceps finisher.',
+    exercises: [ex('Pull-Up / Lat Pulldown', 4, '8', 90), ex('Chest-Supported Row', 3, '10', 75), ex('Single-Arm Cable Row', 3, '12 / side', 60), ex('Rear Delt Fly', 3, '15', 45), ex('Incline Curl', 3, '12', 45)] },
+  { id: 'arms-pump', title: 'Arms Pump Finisher', goal: 'Muscle', level: 'Beginner', equipment: 'Dumbbells', mins: 25, kcal: 180, program: 'muscle',
+    img: img('photo-1583454110551-21f2fa2afe61'), desc: 'Supersets only. In, pumped, out in 25 minutes.',
+    exercises: [ex('Dumbbell Curl', 3, '12', 30), ex('Overhead Extension', 3, '12', 30), ex('Hammer Curl', 3, '12', 30), ex('Bench Dip', 3, 'max', 45)] },
+  { id: 'home-bodyweight', title: 'Home Bodyweight Blast', goal: 'Home workout', level: 'Beginner', equipment: 'Bodyweight', mins: 30, kcal: 260, program: 'home',
+    img: img('photo-1544367567-0f2fcb009e0b'), desc: 'No equipment, no excuses — living-room friendly strength.',
+    exercises: [ex('Squat to Chair', 3, '12', 45), ex('Wall / Floor Push-Up', 3, '10', 45), ex('Glute Bridge', 3, '15', 45), ex('Bird Dog', 3, '8 / side', 30), ex('Dead Bug', 3, '8 / side', 30)] },
+  { id: 'dumbbell-home', title: 'Dumbbell Home Strength', goal: 'Home workout', level: 'Intermediate', equipment: 'Dumbbells', mins: 40, kcal: 330, program: 'home',
+    img: img('photo-1574680096145-d05b474e2155'), desc: 'One pair of dumbbells, full-body progressive strength at home.',
+    exercises: [ex('Dumbbell Deadlift', 4, '10', 60), ex('Floor Press', 4, '10', 60), ex('Bent-Over Row', 4, '12', 60), ex('Split Squat', 3, '10 / leg', 60), ex('Half-Kneeling Press', 3, '8 / side', 45)] },
+  { id: 'morning-mobility', title: 'Morning Mobility Flow', goal: 'Home workout', level: 'Beginner', equipment: 'Bodyweight', mins: 15, kcal: 90, program: 'home',
+    img: img('photo-1506126613408-eca07ce68773'), desc: 'Wake up hips, spine and shoulders before the Lagos traffic or Houston commute.',
+    exercises: [ex('Cat-Cow', 2, '8', 15), ex('World’s Greatest Stretch', 2, '5 / side', 15), ex('90/90 Hip Switch', 2, '10', 15), ex('Thoracic Opener', 2, '8 / side', 15), ex('Deep Squat Hold', 2, '45 sec', 30)] },
+  { id: 'engine-builder', title: 'Engine Builder Intervals', goal: 'Fat loss', level: 'Advanced', equipment: 'Full gym', mins: 45, kcal: 560, program: 'fatloss',
+    img: img('photo-1534438327276-14e5300c3a48'), desc: 'Bike / rower intervals with strength stations. Earn your weekend.',
+    exercises: [ex('Bike Intervals', 8, '40 sec hard', 80), ex('Sled Push', 4, '20 m', 90), ex('Battle Ropes', 4, '30 sec', 60), ex('Box Step-Over', 3, '12', 60)] },
+  { id: 'upper-pump', title: 'Upper Body Pump', goal: 'Muscle', level: 'Intermediate', equipment: 'Full gym', mins: 50, kcal: 360, program: 'muscle',
+    img: img('photo-1581009146145-b5ef050c2e1e'), desc: 'Chest, back, shoulders and arms in one satisfying session.',
+    exercises: [ex('Incline Press', 3, '10', 75), ex('Lat Pulldown', 3, '12', 60), ex('Lateral Raise', 4, '15', 45), ex('Cable Row', 3, '12', 60), ex('Superset Curls + Pushdowns', 3, '12 each', 60)] },
+  { id: 'leg-day-home', title: 'Home Leg Day', goal: 'Home workout', level: 'Intermediate', equipment: 'Dumbbells', mins: 40, kcal: 350, program: 'home',
+    img: img('photo-1434608519344-49d77a699e1d'), desc: 'Dumbbell leg training that rivals the gym — split squats lead.',
+    exercises: [ex('Bulgarian Split Squat', 3, '10 / leg', 75), ex('Dumbbell RDL', 3, '12', 60), ex('Goblet Squat', 3, '14', 60), ex('Calf Raise', 4, '16', 40)] },
+  { id: 'core-finisher', title: 'Core Finisher 12', goal: 'Fat loss', level: 'Beginner', equipment: 'Bodyweight', mins: 12, kcal: 110, program: 'fatloss',
+    img: img('photo-1517838277536-f5f99be501cd'), desc: 'Twelve minutes to finish any session — abs, obliques, deep core.',
+    exercises: [ex('Dead Bug', 3, '10', 30), ex('Side Plank', 3, '35 sec / side', 30), ex('Slow Mountain Climber', 3, '12', 30), ex('Hollow Hold', 3, '30 sec', 45)] },
+  { id: 'bench-builder', title: 'Bench Press Builder', goal: 'Strength', level: 'Intermediate', equipment: 'Barbell', mins: 55, kcal: 330, program: 'strength',
+    img: img('photo-1532029837206-abbe2b7620e3'), desc: 'Paused bench, close-grip volume and upper-back support work.',
+    exercises: [ex('Paused Bench Press', 4, '5', 120), ex('Close-Grip Bench', 3, '8', 90), ex('Chest-Supported Row', 4, '10', 75), ex('Face Pull', 3, '15', 45)] },
+  { id: 'run-intervals', title: 'Run Intervals: Speed Play', goal: 'Fat loss', level: 'Intermediate', equipment: 'Bodyweight', mins: 35, kcal: 420, program: 'endurance',
+    img: img('photo-1552674605-db6ffd4facb5'), desc: 'Fartlek-style speed play for road, track or treadmill.',
+    exercises: [ex('Easy Warm-Up Jog', 1, '8 min', 0), ex('Fast Intervals', 8, '1 min fast', 90), ex('Easy Cool-Down', 1, '6 min', 0), ex('Strides', 4, '20 sec', 60)] },
+  { id: 'yoga-strength', title: 'Yoga Strength Flow', goal: 'Home workout', level: 'Beginner', equipment: 'Bodyweight', mins: 25, kcal: 140, program: 'mobility',
+    img: img('photo-1544367567-0f2fcb009e0b'), desc: 'Strength through full ranges — warrior series, balances and breath.',
+    exercises: [ex('Sun Salutation', 3, '5 rounds', 30), ex('Warrior II Series', 2, '45 sec / side', 30), ex('Chair Pose Hold', 3, '40 sec', 30), ex('Boat Pose', 3, '30 sec', 30)] },
+]
+
+export const COACHES = [
+  { id: 'tunde', name: 'Coach Tunde Adebayo', role: 'Head Coach · Strength', city: 'Lagos, Nigeria', years: 9, clients: 'Demo profile',
+    img: img('photo-1507003211169-0a1dd7228f2d'), spec: ['Powerlifting', 'Beginner strength', 'Form coaching'],
+    bio: 'Former competitive powerlifter coaching busy professionals to get strong without living in the gym.' },
+  { id: 'maya', name: 'Coach Maya Johnson', role: 'Fat Loss & Conditioning', city: 'Houston, USA', years: 7, clients: 'Demo profile',
+    img: img('photo-1494790108377-be9c29b29330'), spec: ['Fat loss', 'Kettlebell', 'Habit coaching'],
+    bio: 'Maya builds sustainable fat-loss systems for people who have tried every diet and want the last one.' },
+  { id: 'chiamaka', name: 'Coach Chiamaka Okafor', role: 'Muscle & Nutrition', city: 'Abuja / Online', years: 6, clients: 'Demo profile',
+    img: img('photo-1531123897727-8f129e1688ce'), spec: ['Hypertrophy', 'Meal planning', 'Women’s training'],
+    bio: 'Chiamaka pairs hypertrophy programming with Nigerian meal frameworks that still hit your protein target.' },
+  { id: 'derek', name: 'Coach Derek Cole', role: 'Home & Athletic Training', city: 'Atlanta, USA', years: 8, clients: 'Demo profile',
+    img: img('photo-1500648767791-00dcc994a43e'), spec: ['Home workouts', 'Athletic performance', 'Mobility'],
+    bio: 'Derek turns small spaces and one pair of dumbbells into serious athletic progress.' },
+]
+
+export const PLANS = [
+  { id: 'starter', name: 'Starter', monthly: 29, blurb: 'Self-guided programs with app tracking.',
+    features: ['All 4 programs', 'Workout library access', 'Progress tracker & streaks', 'BMI / calorie tools', 'Community group'] },
+  { id: 'coaching', name: 'Coaching', monthly: 79, blurb: 'Your own coach, weekly check-ins.', tag: 'Most popular',
+    features: ['Everything in Starter', 'Personal coach + weekly check-in', 'Custom meal framework', 'Form-check video reviews', 'WhatsApp support (Lagos & US hours)'] },
+  { id: 'elite', name: 'Elite 1-on-1', monthly: 149, blurb: 'Full white-glove transformation coaching.',
+    features: ['Everything in Coaching', 'Daily coach messaging', 'Fully custom programming', 'Monthly progress calls', 'Priority booking for live sessions'] },
+]
+
+export const TESTIMONIALS = [
+  { name: 'Adaeze (demo)', city: 'Lagos', text: 'Demo testimonial: the weekly plan builder is the first thing that made training feel organised instead of random.' },
+  { name: 'Marcus (demo)', city: 'Houston', text: 'Demo testimonial: seeing my streak and weight chart in one dashboard kept me showing up on hard weeks.' },
+  { name: 'Funke (demo)', city: 'Abuja', text: 'Demo testimonial: home workouts with real progression — I did not need a gym membership to start.' },
+]
+
+export const FAQS = [
+  { title: 'Is StackFit a real gym?', content: 'StackFit is a concept demo built by IFE STACK to show what a fitness coaching platform can look like. A client version connects real coaches, payments (Paystack / Stripe) and accounts.' },
+  { title: 'Do I need a gym membership?', content: 'No. Home Strong and many library workouts need only bodyweight or one pair of dumbbells. Filter the library by equipment to see your options.' },
+  { title: 'How does coaching work across Nigeria and the US?', content: 'Programs, check-ins and form reviews run online, so Lagos and Houston clients train on the same system. Prices toggle between ₦ NGN and $ USD.' },
+  { title: 'Can I cancel my membership?', content: 'In a live version, memberships cancel anytime from your dashboard. This demo stores everything locally in your browser — no card is ever charged.' },
+  { title: 'What happens in the free consultation?', content: 'A 20-minute call about your goal, schedule and equipment. You leave with a recommended program whether you join or not.' },
+]
+
+export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+export const GOALS = ['All', 'Strength', 'Fat loss', 'Muscle', 'Home workout']
+export const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced']
+export const EQUIPMENT = ['All', 'Bodyweight', 'Dumbbells', 'Kettlebell', 'Barbell', 'Full gym']

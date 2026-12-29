@@ -1,0 +1,899 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Activity, ArrowRight, BarChart3, CalendarDays, Check, ChevronRight, Clock, Dumbbell, Flame,
+  Heart, Home, LayoutDashboard, Menu, Moon, Play, Pause, Plus, RotateCcw, Search, Sun,
+  Target, Timer, Trash2, Trophy, X, Zap, Calculator, Users, Star,
+} from 'lucide-react'
+import { PROGRAMS, WORKOUTS, COACHES, PLANS, TESTIMONIALS, FAQS, DAYS, GOALS, LEVELS, EQUIPMENT } from './data.js'
+import {
+  Button, Badge, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
+  Input, Textarea, Label, Separator, Avatar, Progress, Alert, Tabs, Accordion, Dialog,
+  Checkbox, RadioGroup, Switch, Select, Slider, Breadcrumb, Toast,
+} from './ui.jsx'
+
+const PORTFOLIO = 'https://ifeoluwaportfolio-ten.vercel.app/'
+const WA = 'https://wa.me/2348055246808'
+const RATE = 1550
+
+const load = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb } catch { return fb } }
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+const todayKey = () => new Date().toISOString().slice(0, 10)
+
+const Store = createContext(null)
+const useStore = () => useContext(Store)
+
+function StoreProvider({ children }) {
+  const [currency, setCurrency] = useState(() => load('sf-currency', 'USD'))
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('sf-dark'))
+  const [favs, setFavs] = useState(() => load('sf-favs', []))
+  const [done, setDone] = useState(() => load('sf-done', [])) // {id, date}
+  const [plan, setPlan] = useState(() => load('sf-plan', { Monday: 'full-body-foundation', Wednesday: 'fat-burn-circuit', Friday: 'dumbbell-home' }))
+  const [progress, setProgress] = useState(() => load('sf-progress', [
+    { date: '2026-12-01', weight: 84.5, waist: 92, chest: 102 },
+    { date: '2026-12-08', weight: 83.8, waist: 91, chest: 102 },
+    { date: '2026-12-15', weight: 83.1, waist: 90, chest: 103 },
+    { date: '2026-12-22', weight: 82.4, waist: 89, chest: 103 },
+  ]))
+  const [bookings, setBookings] = useState(() => load('sf-bookings', []))
+  const [toast, setToast] = useState('')
+  const toastTimer = useRef(null)
+
+  useEffect(() => save('sf-currency', currency), [currency])
+  useEffect(() => save('sf-favs', favs), [favs])
+  useEffect(() => save('sf-done', done), [done])
+  useEffect(() => save('sf-plan', plan), [plan])
+  useEffect(() => save('sf-progress', progress), [progress])
+  useEffect(() => save('sf-bookings', bookings), [bookings])
+  useEffect(() => {
+    document.documentElement.classList.toggle('sf-dark', dark)
+    try { localStorage.setItem('sf-theme', dark ? 'dark' : 'light') } catch {}
+  }, [dark])
+
+  const showToast = msg => {
+    setToast(msg); clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(''), 3200)
+  }
+  const money = usd => currency === 'NGN'
+    ? '₦' + (Math.round(usd * RATE / 500) * 500).toLocaleString()
+    : '$' + usd
+  const toggleFav = id => setFavs(f => f.includes(id) ? f.filter(x => x !== id) : [...f, id])
+  const completeWorkout = id => {
+    setDone(d => [...d, { id, date: todayKey() }])
+    showToast('Workout logged. Streak updated 🔥')
+  }
+  const streak = useMemo(() => {
+    const days = new Set(done.map(d => d.date))
+    let s = 0; const cur = new Date()
+    if (!days.has(todayKey())) cur.setDate(cur.getDate() - 1)
+    while (days.has(cur.toISOString().slice(0, 10))) { s++; cur.setDate(cur.getDate() - 1) }
+    return s
+  }, [done])
+
+  const value = { currency, setCurrency, dark, setDark, favs, toggleFav, done, completeWorkout,
+    plan, setPlan, progress, setProgress, bookings, setBookings, toast, showToast, money, streak }
+  return <Store.Provider value={value}>{children}<Toast toast={toast} /></Store.Provider>
+}
+
+function Header() {
+  const { currency, setCurrency, dark, setDark } = useStore()
+  const [open, setOpen] = useState(false)
+  const links = [['/', 'Home'], ['/programs', 'Programs'], ['/workouts', 'Workouts'], ['/plan', 'Plan'],
+    ['/progress', 'Progress'], ['/coaches', 'Coaches'], ['/pricing', 'Pricing'], ['/dashboard', 'Dashboard']]
+  return <header className="header">
+    <div className="wrap header-in">
+      <Link to="/" className="logo"><span className="logo-mark"><Dumbbell size={20} /></span>STACK<span className="accent">FIT</span></Link>
+      <nav className="nav">{links.map(([to, label]) =>
+        <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => isActive ? 'nav-active' : ''}>{label}</NavLink>)}
+      </nav>
+      <div className="header-actions">
+        <button className="pill-btn" onClick={() => setCurrency(currency === 'USD' ? 'NGN' : 'USD')}
+          aria-label="Toggle currency">{currency === 'USD' ? '$ USD' : '₦ NGN'}</button>
+        <button className="icon-btn" onClick={() => setDark(!dark)} aria-label="Toggle dark mode">
+          {dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+        <Link to="/book" className="btn btn-default btn-sm hide-mobile">Free consultation</Link>
+        <button className="icon-btn burger" onClick={() => setOpen(!open)} aria-label="Menu">
+          {open ? <X size={20} /> : <Menu size={20} />}</button>
+      </div>
+    </div>
+    {open && <nav className="mobile-nav">{links.map(([to, label]) =>
+      <NavLink key={to} to={to} end={to === '/'} onClick={() => setOpen(false)}>{label}</NavLink>)}
+      <NavLink to="/book" onClick={() => setOpen(false)}>Book free consultation</NavLink>
+      <NavLink to="/calculator" onClick={() => setOpen(false)}>BMI / calorie calculator</NavLink>
+    </nav>}
+  </header>
+}
+
+function Footer() {
+  return <footer className="footer">
+    <div className="wrap footer-grid">
+      <div>
+        <div className="logo"><span className="logo-mark"><Dumbbell size={20} /></span>STACK<span className="accent">FIT</span></div>
+        <p>Concept demo fitness coaching platform — Lagos ↔ Houston. Programs, tracking and coach booking in one app.</p>
+        <Badge variant="outline">Concept demo · Not a real gym</Badge>
+      </div>
+      <div><h4>Train</h4>
+        <Link to="/programs">Programs</Link><Link to="/workouts">Workout library</Link>
+        <Link to="/plan">Weekly plan builder</Link><Link to="/calculator">BMI / calorie calculator</Link></div>
+      <div><h4>Coaching</h4>
+        <Link to="/coaches">Meet the coaches</Link><Link to="/pricing">Membership</Link>
+        <Link to="/book">Free consultation</Link><Link to="/dashboard">My dashboard</Link></div>
+      <div><h4>Want an app like this?</h4>
+        <p>Built by <strong>IFE STACK</strong> — MVPs, web apps & automations for startups and businesses.</p>
+        <a className="btn btn-default btn-sm" href={PORTFOLIO} target="_blank" rel="noreferrer">Hire IFE STACK <ArrowRight size={15} /></a>
+        <a className="footer-wa" href={WA} target="_blank" rel="noreferrer">WhatsApp: 08055246808</a>
+      </div>
+    </div>
+    <div className="wrap footer-base">© 2026 StackFit concept demo · Built by IFE STACK · Demo data only, nothing is charged.</div>
+  </footer>
+}
+
+function TabBar() {
+  const items = [['/', Home, 'Home'], ['/workouts', Dumbbell, 'Workouts'], ['/plan', CalendarDays, 'Plan'],
+    ['/progress', BarChart3, 'Progress'], ['/dashboard', LayoutDashboard, 'Dashboard']]
+  return <nav className="tabbar" aria-label="Mobile">
+    {items.map(([to, Icon, label]) =>
+      <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => isActive ? 'tab-active-link' : ''}>
+        <Icon size={20} /><span>{label}</span></NavLink>)}
+  </nav>
+}
+
+const SectionHead = ({ eyebrow, title, sub }) =>
+  <div className="section-head"><Badge variant="soft">{eyebrow}</Badge><h2>{title}</h2>{sub && <p>{sub}</p>}</div>
+
+function WorkoutCard({ w }) {
+  const { favs, toggleFav, done } = useStore()
+  const fav = favs.includes(w.id)
+  const completed = done.some(d => d.id === w.id)
+  return <Card className="workout-card">
+    <Link to={`/workout/${w.id}`} className="workout-img">
+      <img src={w.img} alt={w.title} loading="lazy" />
+      <span className="play-chip"><Play size={16} /></span>
+      {completed && <span className="done-chip"><Check size={13} /> Done</span>}
+    </Link>
+    <CardContent>
+      <div className="row-between">
+        <Badge variant="soft">{w.goal}</Badge>
+        <button className={`icon-btn fav ${fav ? 'fav-on' : ''}`} aria-label={fav ? 'Remove favourite' : 'Save favourite'}
+          onClick={() => toggleFav(w.id)}><Heart size={17} fill={fav ? 'currentColor' : 'none'} /></button>
+      </div>
+      <Link to={`/workout/${w.id}`} className="workout-title">{w.title}</Link>
+      <p className="muted small">{w.desc}</p>
+      <div className="meta-row">
+        <span><Clock size={14} /> {w.mins} min</span>
+        <span><Flame size={14} /> {w.kcal} kcal</span>
+        <span>{w.level}</span><span>{w.equipment}</span>
+      </div>
+    </CardContent>
+  </Card>
+}
+
+function ProgramCard({ p }) {
+  const { money } = useStore()
+  const navigate = useNavigate()
+  return <Card className="program-card">
+    <div className="program-img"><img src={p.img} alt={p.name} loading="lazy" />
+      {p.tag && <span className="tag-chip">{p.tag}</span>}</div>
+    <CardContent>
+      <div className="row-between"><Badge variant="soft">{p.goal}</Badge>
+        <span className="muted small">{p.weeks} weeks · {p.sessions}</span></div>
+      <CardTitle>{p.name}</CardTitle>
+      <CardDescription>{p.desc}</CardDescription>
+      <ul className="check-list">{p.points.map(pt => <li key={pt}><Check size={15} /> {pt}</li>)}</ul>
+      <Separator />
+      <div className="row-between">
+        <div><strong className="price">{money(p.price)}</strong> <span className="muted small">/ program</span></div>
+        <Button size="sm" onClick={() => navigate(`/workouts?goal=${encodeURIComponent(p.goal)}`)}>View workouts</Button>
+      </div>
+    </CardContent>
+  </Card>
+}
+
+function Ring({ value, label, sub }) {
+  const r = 52, c = 2 * Math.PI * r
+  return <div className="ring-wrap">
+    <svg width="132" height="132" viewBox="0 0 132 132">
+      <circle cx="66" cy="66" r={r} className="ring-bg" />
+      <circle cx="66" cy="66" r={r} className="ring-fg" strokeDasharray={c}
+        strokeDashoffset={c - (Math.min(100, value) / 100) * c} />
+    </svg>
+    <div className="ring-center"><strong>{label}</strong><span>{sub}</span></div>
+  </div>
+}
+
+function HomePage() {
+  const { streak, done, plan } = useStore()
+  const todayName = DAYS[(new Date().getDay() + 6) % 7]
+  const todayWorkout = WORKOUTS.find(w => w.id === plan[todayName])
+  const weekDone = done.filter(d => (Date.now() - new Date(d.date)) / 864e5 < 7).length
+  return <main>
+    <section className="hero wrap">
+      <div className="hero-copy">
+        <Badge variant="soft"><Zap size={13} /> Concept demo by IFE STACK · Lagos ↔ Houston</Badge>
+        <h1>Your coach, your plan, your progress — <span className="accent">one app.</span></h1>
+        <p>StackFit turns scattered workouts into a coached system: programs for strength, fat loss, muscle and home training, a weekly plan builder, and progress you can actually see.</p>
+        <div className="hero-ctas">
+          <Link to="/book" className="btn btn-default btn-lg">Book free consultation <ArrowRight size={17} /></Link>
+          <Link to="/workouts" className="btn btn-outline btn-lg">Browse workouts</Link>
+        </div>
+        <div className="hero-stats">
+          <div><strong>{WORKOUTS.length}</strong><span>guided workouts</span></div>
+          <div><strong>{PROGRAMS.length}</strong><span>coach programs</span></div>
+          <div><strong>₦ / $</strong><span>NGN & USD pricing</span></div>
+        </div>
+      </div>
+      <Card className="hero-card">
+        <CardHeader><CardTitle>Today · {todayName}</CardTitle>
+          <CardDescription>{todayWorkout ? todayWorkout.title : 'Rest day — recovery is training too.'}</CardDescription></CardHeader>
+        <CardContent className="hero-metrics">
+          <Ring value={Math.min(100, weekDone / 4 * 100)} label={`${weekDone}/4`} sub="this week" />
+          <div className="metric-stack">
+            <div className="metric"><Flame size={18} /><div><strong>{streak} day{streak === 1 ? '' : 's'}</strong><span>current streak</span></div></div>
+            <div className="metric"><Trophy size={18} /><div><strong>{done.length}</strong><span>workouts logged</span></div></div>
+            <div className="metric"><Target size={18} /><div><strong>{todayWorkout ? todayWorkout.mins + ' min' : '—'}</strong><span>today’s session</span></div></div>
+          </div>
+        </CardContent>
+        <CardFooter>
+          {todayWorkout
+            ? <Link to={`/workout/${todayWorkout.id}`} className="btn btn-default btn-block"><Play size={16} /> Start today’s workout</Link>
+            : <Link to="/plan" className="btn btn-default btn-block">Plan my week</Link>}
+        </CardFooter>
+      </Card>
+    </section>
+
+    <section className="wrap section">
+      <SectionHead eyebrow="Programs" title="Pick your goal. We build the weeks."
+        sub="Four coached tracks for gym and home — priced in naira or dollars." />
+      <div className="grid grid-4">{PROGRAMS.map(p => <ProgramCard key={p.id} p={p} />)}</div>
+    </section>
+
+    <section className="band">
+      <div className="wrap band-grid">
+        <div><Activity size={26} /><h3>Train anywhere</h3><p>Gym in Houston, living room in Lagos — filter by equipment and go.</p></div>
+        <div><BarChart3 size={26} /><h3>See progress</h3><p>Weight, measurements, streaks and charts that keep you honest.</p></div>
+        <div><Users size={26} /><h3>Real coach check-ins</h3><p>Weekly reviews, form checks and meal frameworks that fit your food.</p></div>
+        <div><Calculator size={26} /><h3>Know your numbers</h3><p>BMI and calorie targets in seconds — no guesswork.</p></div>
+      </div>
+    </section>
+
+    <section className="wrap section">
+      <SectionHead eyebrow="Workout library" title="Start with a favourite" sub="Guided sessions with sets, reps and rest timers." />
+      <div className="grid grid-3">{WORKOUTS.slice(0, 3).map(w => <WorkoutCard key={w.id} w={w} />)}</div>
+      <div className="center"><Link to="/workouts" className="btn btn-outline">See all {WORKOUTS.length} workouts <ChevronRight size={16} /></Link></div>
+    </section>
+
+    <section className="wrap section">
+      <SectionHead eyebrow="Coaches" title="Coached by people, powered by the app" />
+      <div className="grid grid-4">{COACHES.map(c => <CoachCard key={c.id} c={c} compact />)}</div>
+    </section>
+
+    <section className="wrap section">
+      <SectionHead eyebrow="Demo testimonials" title="What members say" sub="Sample testimonials for this concept demo — labelled honestly, not real client reviews." />
+      <div className="grid grid-3">{TESTIMONIALS.map(t =>
+        <Card key={t.name}><CardContent>
+          <div className="stars">{[1,2,3,4,5].map(i => <Star key={i} size={15} fill="currentColor" />)}</div>
+          <p>“{t.text}”</p>
+          <div className="row-gap"><Avatar name={t.name} size={36} /><div><strong>{t.name}</strong><div className="muted small">{t.city}</div></div></div>
+        </CardContent></Card>)}
+      </div>
+    </section>
+
+    <section className="wrap section">
+      <div className="cta-band">
+        <div><h2>First consultation is free.</h2><p>Tell a coach your goal — leave with a plan, joined or not.</p></div>
+        <Link to="/book" className="btn btn-secondary btn-lg">Book my free call</Link>
+      </div>
+    </section>
+  </main>
+}
+
+function CoachCard({ c, compact = false }) {
+  const navigate = useNavigate()
+  return <Card className="coach-card">
+    <img className="coach-img" src={c.img} alt={c.name} loading="lazy" />
+    <CardContent>
+      <CardTitle>{c.name}</CardTitle>
+      <CardDescription>{c.role} · {c.city}</CardDescription>
+      {!compact && <p className="small">{c.bio}</p>}
+      <div className="chip-row">{c.spec.map(s => <Badge key={s} variant="outline">{s}</Badge>)}</div>
+      <div className="meta-row"><span>{c.years} yrs coaching</span><span>{c.clients}</span></div>
+      <Button variant="outline" size="sm" className="btn-block"
+        onClick={() => navigate(`/book?coach=${c.id}`)}>Book with {c.name.split(' ')[1]}</Button>
+    </CardContent>
+  </Card>
+}
+
+function Programs() {
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Programs']} />
+    <SectionHead eyebrow="Programs" title="Four tracks. One stronger you."
+      sub="Every program includes the workout library, plan builder and progress tracker. Coaching tiers add a human in your corner." />
+    <div className="grid grid-2">{PROGRAMS.map(p => <ProgramCard key={p.id} p={p} />)}</div>
+    <Alert title="Demo note">Program prices are sample prices for this concept demo. A live version connects Paystack (NGN) and Stripe (USD) checkout.</Alert>
+  </main>
+}
+
+function Workouts() {
+  const [params] = useSearchParams()
+  const { favs } = useStore()
+  const [q, setQ] = useState('')
+  const [goal, setGoal] = useState(params.get('goal') || 'All')
+  const [level, setLevel] = useState('All')
+  const [equip, setEquip] = useState('All')
+  const [favOnly, setFavOnly] = useState(false)
+  const [sort, setSort] = useState('featured')
+
+  const list = useMemo(() => {
+    let out = WORKOUTS.filter(w =>
+      (goal === 'All' || w.goal === goal) &&
+      (level === 'All' || w.level === level) &&
+      (equip === 'All' || w.equipment === equip) &&
+      (!favOnly || favs.includes(w.id)) &&
+      (w.title + w.goal + w.equipment + w.exercises.map(e => e.name).join(' ')).toLowerCase().includes(q.toLowerCase()))
+    if (sort === 'short') out = [...out].sort((a, b) => a.mins - b.mins)
+    if (sort === 'burn') out = [...out].sort((a, b) => b.kcal - a.kcal)
+    if (sort === 'az') out = [...out].sort((a, b) => a.title.localeCompare(b.title))
+    return out
+  }, [q, goal, level, equip, favOnly, sort, favs])
+
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Workouts']} />
+    <SectionHead eyebrow="Workout library" title="Find today’s session"
+      sub="Search by workout or exercise — try “squat”, “kettlebell” or “mobility”." />
+    <div className="search-row">
+      <div className="search-box"><Search size={17} />
+        <Input placeholder="Search workouts or exercises…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search workouts" /></div>
+      <Select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort workouts">
+        <option value="featured">Featured</option><option value="short">Shortest first</option>
+        <option value="burn">Most calories</option><option value="az">A – Z</option>
+      </Select>
+    </div>
+    <Tabs tabs={GOALS.map(g => ({ value: g, label: g }))} value={goal} onChange={setGoal} />
+    <div className="filter-row">
+      <div><Label>Level</Label><Select value={level} onChange={e => setLevel(e.target.value)}>
+        {LEVELS.map(l => <option key={l}>{l}</option>)}</Select></div>
+      <div><Label>Equipment</Label><Select value={equip} onChange={e => setEquip(e.target.value)}>
+        {EQUIPMENT.map(l => <option key={l}>{l}</option>)}</Select></div>
+      <Switch label="Favourites only" checked={favOnly} onChange={setFavOnly} />
+    </div>
+    <p className="muted small">{list.length} workout{list.length === 1 ? '' : 's'} found</p>
+    {list.length
+      ? <div className="grid grid-3">{list.map(w => <WorkoutCard key={w.id} w={w} />)}</div>
+      : <Card><CardContent className="empty">
+          <Search size={28} /><h3>No workouts match</h3>
+          <p className="muted">Try clearing a filter — or search an exercise like “deadlift”.</p>
+          <Button variant="outline" onClick={() => { setQ(''); setGoal('All'); setLevel('All'); setEquip('All'); setFavOnly(false) }}>Clear filters</Button>
+        </CardContent></Card>}
+  </main>
+}
+
+function RestTimer({ seconds }) {
+  const [left, setLeft] = useState(seconds)
+  const [running, setRunning] = useState(false)
+  useEffect(() => { setLeft(seconds); setRunning(false) }, [seconds])
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => setLeft(l => {
+      if (l <= 1) { setRunning(false); return 0 }
+      return l - 1
+    }), 1000)
+    return () => clearInterval(t)
+  }, [running])
+  const mm = String(Math.floor(left / 60)).padStart(1, '0')
+  const ss = String(left % 60).padStart(2, '0')
+  return <div className="timer">
+    <Timer size={18} />
+    <strong className={left === 0 ? 'accent' : ''}>{left === 0 ? 'Go! 💪' : `${mm}:${ss}`}</strong>
+    <Button size="sm" variant={running ? 'outline' : 'default'} onClick={() => setRunning(!running)}>
+      {running ? <><Pause size={14} /> Pause</> : <><Play size={14} /> Rest {seconds}s</>}</Button>
+    <button className="icon-btn" aria-label="Reset timer" onClick={() => { setLeft(seconds); setRunning(false) }}>
+      <RotateCcw size={15} /></button>
+  </div>
+}
+
+function WorkoutDetail() {
+  const { id } = useParams()
+  const { favs, toggleFav, completeWorkout, plan, setPlan, showToast } = useStore()
+  const [checked, setChecked] = useState({})
+  const [rest, setRest] = useState(60)
+  const [addDay, setAddDay] = useState('Monday')
+  const w = WORKOUTS.find(x => x.id === id)
+  if (!w) return <main className="wrap section"><Card><CardContent className="empty">
+    <h3>Workout not found</h3><Link to="/workouts" className="btn btn-default">Back to library</Link>
+  </CardContent></Card></main>
+
+  const doneCount = w.exercises.filter((_, i) => checked[i]).length
+  const pct = Math.round(doneCount / w.exercises.length * 100)
+  const related = WORKOUTS.filter(x => x.id !== w.id && x.goal === w.goal).slice(0, 3)
+
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, <Link key="w" to="/workouts">Workouts</Link>, w.title]} />
+    <div className="detail-grid">
+      <div>
+        <img className="detail-img" src={w.img} alt={w.title} />
+        <div className="row-between detail-head">
+          <div><Badge variant="soft">{w.goal}</Badge><h1>{w.title}</h1><p className="muted">{w.desc}</p></div>
+          <button className={`icon-btn fav big ${favs.includes(w.id) ? 'fav-on' : ''}`}
+            aria-label="Toggle favourite" onClick={() => toggleFav(w.id)}>
+            <Heart size={20} fill={favs.includes(w.id) ? 'currentColor' : 'none'} /></button>
+        </div>
+        <div className="meta-row big-meta">
+          <span><Clock size={15} /> {w.mins} min</span><span><Flame size={15} /> ~{w.kcal} kcal</span>
+          <span>{w.level}</span><span>{w.equipment}</span><span>{w.exercises.length} exercises</span>
+        </div>
+        <Card>
+          <CardHeader><CardTitle>Exercises</CardTitle>
+            <CardDescription>Tick each exercise off, rest with the timer, then log the workout.</CardDescription></CardHeader>
+          <CardContent>
+            <div className="row-between"><span className="small muted">{doneCount}/{w.exercises.length} done</span><strong>{pct}%</strong></div>
+            <Progress value={pct} />
+            <div className="exercise-list">
+              {w.exercises.map((e, i) =>
+                <div key={i} className={`exercise ${checked[i] ? 'exercise-done' : ''}`}>
+                  <Checkbox checked={!!checked[i]} onChange={v => setChecked({ ...checked, [i]: v })} label="" />
+                  <div className="exercise-main">
+                    <strong>{i + 1}. {e.name}</strong>
+                    {e.note && <span className="muted small">{e.note}</span>}
+                  </div>
+                  <div className="exercise-meta">
+                    <span>{e.sets} × {e.reps}</span>
+                    <button className="rest-chip" onClick={() => setRest(e.rest)}>Rest {e.rest}s</button>
+                  </div>
+                </div>)}
+            </div>
+            <Separator />
+            <RestTimer seconds={rest} />
+            <Button className="btn-block btn-lg" disabled={pct < 100}
+              onClick={() => { completeWorkout(w.id); setChecked({}) }}>
+              {pct < 100 ? `Finish all exercises to log (${pct}%)` : 'Log workout complete 🎉'}</Button>
+          </CardContent>
+        </Card>
+      </div>
+      <aside className="detail-side">
+        <Card><CardHeader><CardTitle>Add to my week</CardTitle>
+          <CardDescription>Slot this session into your weekly plan.</CardDescription></CardHeader>
+          <CardContent>
+            <Label>Day</Label>
+            <Select value={addDay} onChange={e => setAddDay(e.target.value)}>
+              {DAYS.map(d => <option key={d}>{d}</option>)}</Select>
+            <Button className="btn-block" onClick={() => {
+              setPlan({ ...plan, [addDay]: w.id }); showToast(`Added to ${addDay} ✓`)
+            }}><Plus size={15} /> Add to {addDay}</Button>
+            <Link to="/plan" className="btn btn-outline btn-block">View my week</Link>
+          </CardContent></Card>
+        <Card><CardHeader><CardTitle>Want this coached?</CardTitle>
+          <CardDescription>A coach adjusts load, reps and food around sessions like this.</CardDescription></CardHeader>
+          <CardContent><Link to="/book" className="btn btn-default btn-block">Free consultation</Link></CardContent></Card>
+      </aside>
+    </div>
+    {related.length > 0 && <section className="section">
+      <SectionHead eyebrow="Keep going" title={`More ${w.goal.toLowerCase()} sessions`} />
+      <div className="grid grid-3">{related.map(r => <WorkoutCard key={r.id} w={r} />)}</div>
+    </section>}
+  </main>
+}
+
+function Plan() {
+  const { plan, setPlan, done, showToast } = useStore()
+  const todayName = DAYS[(new Date().getDay() + 6) % 7]
+  const planned = DAYS.filter(d => plan[d]).length
+  const totalMins = DAYS.reduce((s, d) => s + (WORKOUTS.find(w => w.id === plan[d])?.mins || 0), 0)
+  const totalKcal = DAYS.reduce((s, d) => s + (WORKOUTS.find(w => w.id === plan[d])?.kcal || 0), 0)
+
+  const templates = [
+    { name: '3-Day Starter', plan: { Monday: 'full-body-foundation', Wednesday: 'fat-burn-circuit', Friday: 'dumbbell-home' } },
+    { name: '5-Day Muscle Split', plan: { Monday: 'push-day', Tuesday: 'pull-day', Wednesday: 'squat-day', Thursday: 'arms-pump', Friday: 'deadlift-power', Saturday: 'morning-mobility' } },
+    { name: 'Home Only Week', plan: { Monday: 'home-bodyweight', Tuesday: 'morning-mobility', Thursday: 'dumbbell-home', Saturday: 'fat-burn-circuit' } },
+  ]
+
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Weekly plan']} />
+    <SectionHead eyebrow="Plan builder" title="Build your week"
+      sub="Assign a workout to each day. Your dashboard and streak follow this plan — saved on this device." />
+    <div className="stat-row">
+      <Card><CardContent><strong>{planned}</strong><span>sessions planned</span></CardContent></Card>
+      <Card><CardContent><strong>{totalMins} min</strong><span>training time</span></CardContent></Card>
+      <Card><CardContent><strong>~{totalKcal}</strong><span>kcal / week</span></CardContent></Card>
+      <Card><CardContent><strong>{7 - planned}</strong><span>rest days</span></CardContent></Card>
+    </div>
+    <div className="chip-row">
+      {templates.map(t => <Button key={t.name} variant="outline" size="sm"
+        onClick={() => { setPlan(t.plan); showToast(`${t.name} loaded ✓`) }}>{t.name}</Button>)}
+      <Button variant="ghost" size="sm" onClick={() => setPlan({})}>Clear week</Button>
+    </div>
+    <div className="plan-grid">
+      {DAYS.map(day => {
+        const w = WORKOUTS.find(x => x.id === plan[day])
+        const isToday = day === todayName
+        const doneToday = isToday && w && done.some(d => d.id === w.id && d.date === todayKey())
+        return <Card key={day} className={isToday ? 'plan-today' : ''}>
+          <CardContent>
+            <div className="row-between"><strong>{day}</strong>
+              {isToday && <Badge>Today</Badge>}{doneToday && <Badge variant="soft">Done ✓</Badge>}</div>
+            {w ? <>
+              <img className="plan-img" src={w.img} alt={w.title} loading="lazy" />
+              <Link to={`/workout/${w.id}`} className="workout-title">{w.title}</Link>
+              <div className="meta-row"><span>{w.mins} min</span><span>{w.goal}</span></div>
+            </> : <div className="plan-rest">Rest day 🌿<span>Walk, stretch, sleep.</span></div>}
+            <Select value={plan[day] || ''} aria-label={`Workout for ${day}`}
+              onChange={e => {
+                const next = { ...plan }
+                if (e.target.value) next[day] = e.target.value; else delete next[day]
+                setPlan(next)
+              }}>
+              <option value="">Rest day</option>
+              {WORKOUTS.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
+            </Select>
+          </CardContent>
+        </Card>
+      })}
+    </div>
+    <Alert title="Coach tip">Three consistent sessions beat six perfect ones you quit. Start with the 3-Day Starter, then add days.</Alert>
+  </main>
+}
+
+function LineChart({ data, field, unit }) {
+  if (data.length < 2) return <p className="muted small">Add at least two entries to see your trend.</p>
+  const vals = data.map(d => d[field])
+  const min = Math.min(...vals), max = Math.max(...vals), pad = (max - min) * 0.2 || 1
+  const W = 560, H = 180
+  const pts = data.map((d, i) => [
+    30 + i * (W - 60) / (data.length - 1),
+    H - 30 - (d[field] - (min - pad)) / ((max + pad) - (min - pad)) * (H - 60),
+  ])
+  return <div>
+    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={`${field} trend chart`}>
+      <polyline points={pts.map(p => p.join(',')).join(' ')} className="chart-line" />
+      {pts.map((p, i) => <g key={i}><circle cx={p[0]} cy={p[1]} r="5" className="chart-dot" />
+        <text x={p[0]} y={p[1] - 12} textAnchor="middle" className="chart-text">{data[i][field]}{unit}</text>
+        <text x={p[0]} y={H - 8} textAnchor="middle" className="chart-text">{data[i].date.slice(5)}</text></g>)}
+    </svg>
+  </div>
+}
+
+function ProgressPage() {
+  const { progress, setProgress, done, streak, showToast } = useStore()
+  const [field, setField] = useState('weight')
+  const [form, setForm] = useState({ date: todayKey(), weight: '', waist: '', chest: '' })
+  const sorted = [...progress].sort((a, b) => a.date.localeCompare(b.date))
+  const first = sorted[0], last = sorted[sorted.length - 1]
+  const delta = first && last ? (last.weight - first.weight).toFixed(1) : '0.0'
+
+  const add = e => {
+    e.preventDefault()
+    if (!form.weight) return
+    setProgress([...progress.filter(p => p.date !== form.date),
+      { date: form.date, weight: Number(form.weight), waist: Number(form.waist) || last?.waist || 0, chest: Number(form.chest) || last?.chest || 0 }])
+    setForm({ date: todayKey(), weight: '', waist: '', chest: '' })
+    showToast('Progress saved 📈')
+  }
+
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Progress']} />
+    <SectionHead eyebrow="Progress tracker" title="Proof you’re moving"
+      sub="Sample entries are pre-loaded so you can see the charts — add your own and they replace the story." />
+    <div className="stat-row">
+      <Card><CardContent><strong>{last ? last.weight + ' kg' : '—'}</strong><span>current weight</span></CardContent></Card>
+      <Card><CardContent><strong>{Number(delta) > 0 ? '+' : ''}{delta} kg</strong><span>since first entry</span></CardContent></Card>
+      <Card><CardContent><strong>{streak} days</strong><span>workout streak</span></CardContent></Card>
+      <Card><CardContent><strong>{done.length}</strong><span>workouts logged</span></CardContent></Card>
+    </div>
+    <div className="detail-grid">
+      <Card>
+        <CardHeader><CardTitle>Trend</CardTitle></CardHeader>
+        <CardContent>
+          <Tabs value={field} onChange={setField} tabs={[
+            { value: 'weight', label: 'Weight (kg)' }, { value: 'waist', label: 'Waist (cm)' }, { value: 'chest', label: 'Chest (cm)' }]} />
+          <LineChart data={sorted} field={field} unit={field === 'weight' ? 'kg' : 'cm'} />
+          <Separator />
+          <div className="entry-list">
+            {[...sorted].reverse().map(p =>
+              <div key={p.date} className="entry-row">
+                <span>{p.date}</span><span>{p.weight} kg</span><span>Waist {p.waist} cm</span><span>Chest {p.chest} cm</span>
+                <button className="icon-btn" aria-label={`Delete ${p.date}`}
+                  onClick={() => setProgress(progress.filter(x => x.date !== p.date))}><Trash2 size={15} /></button>
+              </div>)}
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>Log today</CardTitle>
+          <CardDescription>Weigh in weekly, same time of day, for a trend you can trust.</CardDescription></CardHeader>
+        <CardContent>
+          <form onSubmit={add} className="form">
+            <div><Label>Date</Label><Input type="date" value={form.date} required
+              onChange={e => setForm({ ...form, date: e.target.value })} /></div>
+            <div><Label>Weight (kg) *</Label><Input type="number" step="0.1" min="30" max="300" placeholder="82.0" required
+              value={form.weight} onChange={e => setForm({ ...form, weight: e.target.value })} /></div>
+            <div><Label>Waist (cm)</Label><Input type="number" step="0.5" placeholder="89"
+              value={form.waist} onChange={e => setForm({ ...form, waist: e.target.value })} /></div>
+            <div><Label>Chest (cm)</Label><Input type="number" step="0.5" placeholder="103"
+              value={form.chest} onChange={e => setForm({ ...form, chest: e.target.value })} /></div>
+            <Button type="submit" className="btn-block"><Plus size={15} /> Save entry</Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  </main>
+}
+
+function CalculatorPage() {
+  const [sex, setSex] = useState('male')
+  const [age, setAge] = useState(28)
+  const [weight, setWeight] = useState(82)
+  const [height, setHeight] = useState(178)
+  const [activity, setActivity] = useState(1.55)
+  const [goal, setGoal] = useState('maintain')
+  const bmi = weight / Math.pow(height / 100, 2)
+  const bmiCat = bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Healthy range' : bmi < 30 ? 'Overweight' : 'Obese range'
+  const bmr = sex === 'male' ? 10 * weight + 6.25 * height - 5 * age + 5 : 10 * weight + 6.25 * height - 5 * age - 161
+  const tdee = Math.round(bmr * activity)
+  const target = goal === 'lose' ? tdee - 450 : goal === 'gain' ? tdee + 300 : tdee
+  const protein = Math.round(weight * (goal === 'lose' ? 2.2 : 1.8))
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Calculators']} />
+    <SectionHead eyebrow="Calculators" title="Know your numbers" sub="BMI, daily calories (TDEE) and a protein target — estimates to start from, not medical advice." />
+    <div className="detail-grid">
+      <Card><CardHeader><CardTitle>Your details</CardTitle></CardHeader><CardContent className="form">
+        <RadioGroup name="sex" value={sex} onChange={setSex} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
+        <Slider label="Age" value={age} min={14} max={80} unit=" yrs" onChange={setAge} />
+        <Slider label="Weight" value={weight} min={40} max={160} unit=" kg" onChange={setWeight} />
+        <Slider label="Height" value={height} min={140} max={210} unit=" cm" onChange={setHeight} />
+        <div><Label>Activity level</Label>
+          <Select value={activity} onChange={e => setActivity(Number(e.target.value))}>
+            <option value={1.2}>Sedentary (desk job)</option>
+            <option value={1.375}>Light (1–3 sessions / week)</option>
+            <option value={1.55}>Moderate (3–5 sessions / week)</option>
+            <option value={1.725}>Active (6–7 sessions / week)</option>
+            <option value={1.9}>Athlete (2× daily)</option>
+          </Select></div>
+        <div><Label>Goal</Label>
+          <RadioGroup name="goal" value={goal} onChange={setGoal} options={[
+            { value: 'lose', label: 'Lose fat' }, { value: 'maintain', label: 'Maintain' }, { value: 'gain', label: 'Build muscle' }]} /></div>
+      </CardContent></Card>
+      <div className="stack-gap">
+        <div className="stat-row stat-2">
+          <Card><CardContent><strong>{bmi.toFixed(1)}</strong><span>BMI · {bmiCat}</span>
+            <Progress value={Math.min(100, bmi / 40 * 100)} /></CardContent></Card>
+          <Card><CardContent><strong>{tdee.toLocaleString()}</strong><span>calories / day to maintain</span></CardContent></Card>
+          <Card><CardContent><strong>{target.toLocaleString()}</strong><span>target calories / day</span></CardContent></Card>
+          <Card><CardContent><strong>{protein} g</strong><span>protein / day target</span></CardContent></Card>
+        </div>
+        <Alert title="How to use this">Eat at your target for 2–3 weeks, track weight in the progress tracker, then adjust by 150 kcal based on the trend. A coach does this maths with you weekly on the Coaching plan.</Alert>
+        <Link to="/book" className="btn btn-default btn-lg">Get my plan from a coach <ArrowRight size={16} /></Link>
+      </div>
+    </div>
+  </main>
+}
+
+function Coaches() {
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Coaches']} />
+    <SectionHead eyebrow="Coaches" title="Meet your coaches" sub="Demo coach profiles — a live version lists the gym's real team with real booking calendars." />
+    <div className="grid grid-4">{COACHES.map(c => <CoachCard key={c.id} c={c} />)}</div>
+    <div className="cta-band section">
+      <div><h2>Not sure who fits your goal?</h2><p>Book a free consultation and we match you.</p></div>
+      <Link to="/book" className="btn btn-secondary btn-lg">Free consultation</Link>
+    </div>
+  </main>
+}
+
+function Book() {
+  const [params] = useSearchParams()
+  const { bookings, setBookings, showToast } = useStore()
+  const [form, setForm] = useState({ name: '', email: '', coach: params.get('coach') || 'tunde', date: todayKey(), time: '10:00', goal: 'Strength', note: '' })
+  const [confirmed, setConfirmed] = useState(null)
+  const coach = COACHES.find(c => c.id === form.coach)
+  const submit = e => {
+    e.preventDefault()
+    const ref = 'SF-' + Math.random().toString(36).slice(2, 8).toUpperCase()
+    const booking = { ...form, ref, coachName: coach.name }
+    setBookings([...bookings, booking]); setConfirmed(booking)
+    showToast('Consultation booked ✓')
+  }
+  if (confirmed) return <main className="wrap section narrow">
+    <Card><CardContent className="empty">
+      <span className="success-mark"><Check size={28} /></span>
+      <h2>You’re booked, {confirmed.name.split(' ')[0]} 🎉</h2>
+      <p className="muted">Free consultation with {confirmed.coachName} on {confirmed.date} at {confirmed.time}. Reference <strong>{confirmed.ref}</strong>.</p>
+      <p className="small muted">Demo booking — saved on this device only. A live version sends email + WhatsApp confirmation and a calendar invite.</p>
+      <div className="row-gap center">
+        <Link to="/dashboard" className="btn btn-default">Go to dashboard</Link>
+        <Button variant="outline" onClick={() => setConfirmed(null)}>Book another</Button>
+      </div>
+    </CardContent></Card>
+  </main>
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Book free consultation']} />
+    <SectionHead eyebrow="Free consultation" title="20 minutes. A real plan." sub="Tell us your goal — leave with a recommended program whether you join or not." />
+    <div className="detail-grid">
+      <Card><CardContent>
+        <form onSubmit={submit} className="form">
+          <div><Label>Your name *</Label><Input required placeholder="e.g. Adaeze O." value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
+          <div><Label>Email *</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+          <div><Label>Coach</Label><Select value={form.coach} onChange={e => setForm({ ...form, coach: e.target.value })}>
+            {COACHES.map(c => <option key={c.id} value={c.id}>{c.name} — {c.role}</option>)}</Select></div>
+          <div className="form-2">
+            <div><Label>Date</Label><Input type="date" required value={form.date} min={todayKey()} onChange={e => setForm({ ...form, date: e.target.value })} /></div>
+            <div><Label>Time</Label><Select value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}>
+              {['07:00','09:00','10:00','12:00','15:00','17:00','18:30','20:00'].map(t => <option key={t}>{t}</option>)}</Select></div>
+          </div>
+          <div><Label>Main goal</Label>
+            <RadioGroup name="bgoal" value={form.goal} onChange={v => setForm({ ...form, goal: v })}
+              options={GOALS.slice(1).map(g => ({ value: g, label: g }))} /></div>
+          <div><Label>Anything we should know?</Label>
+            <Textarea rows={3} placeholder="Injuries, schedule, equipment at home…" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /></div>
+          <Button type="submit" className="btn-block btn-lg">Book my free consultation</Button>
+          <p className="small muted center">Demo form — nothing is sent or charged.</p>
+        </form>
+      </CardContent></Card>
+      <aside className="detail-side">
+        <CoachCard c={coach} />
+        <Alert title="Lagos ↔ Houston friendly">Morning Lagos slots suit Houston evenings and vice versa — pick a time that fits your city.</Alert>
+      </aside>
+    </div>
+  </main>
+}
+
+function Pricing() {
+  const { money, currency, showToast } = useStore()
+  const [yearly, setYearly] = useState(false)
+  const [chosen, setChosen] = useState(null)
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Membership']} />
+    <SectionHead eyebrow="Membership" title="Simple pricing, both currencies"
+      sub={`Sample prices for this concept demo, shown in ${currency}. Toggle currency in the header. Yearly = 2 months free.`} />
+    <div className="center"><Switch label="Yearly billing (2 months free)" checked={yearly} onChange={setYearly} /></div>
+    <div className="grid grid-3 section">
+      {PLANS.map(p => {
+        const price = yearly ? p.monthly * 10 : p.monthly
+        return <Card key={p.id} className={p.tag ? 'plan-featured' : ''}>
+          <CardContent>
+            {p.tag && <Badge>{p.tag}</Badge>}
+            <CardTitle>{p.name}</CardTitle>
+            <CardDescription>{p.blurb}</CardDescription>
+            <div className="big-price">{money(price)}<span className="muted small"> / {yearly ? 'year' : 'month'}</span></div>
+            <ul className="check-list">{p.features.map(f => <li key={f}><Check size={15} /> {f}</li>)}</ul>
+            <Button variant={p.tag ? 'default' : 'outline'} className="btn-block" onClick={() => setChosen(p)}>
+              Start {p.name}</Button>
+          </CardContent></Card>
+      })}
+    </div>
+    <Alert title="Demo checkout">No real payment is taken. A live version connects Paystack for ₦ NGN and Stripe for $ USD, with receipts and cancel-anytime billing.</Alert>
+    <section className="section">
+      <SectionHead eyebrow="FAQ" title="Questions, answered" />
+      <Accordion items={FAQS} />
+    </section>
+    <Dialog open={!!chosen} onClose={() => setChosen(null)} title={chosen ? `Start ${chosen.name}` : ''}>
+      {chosen && <div className="form">
+        <p className="muted">{chosen.blurb}</p>
+        <div className="row-between"><span>{chosen.name} · {yearly ? 'Yearly' : 'Monthly'}</span>
+          <strong>{money(yearly ? chosen.monthly * 10 : chosen.monthly)}</strong></div>
+        <Separator />
+        <div><Label>Name</Label><Input placeholder="Your name" /></div>
+        <div><Label>Email</Label><Input type="email" placeholder="you@example.com" /></div>
+        <Button className="btn-block btn-lg" onClick={() => { setChosen(null); showToast('Demo signup complete — welcome to StackFit 🎉') }}>
+          Complete demo signup</Button>
+        <p className="small muted center">Demo only — no card details, no charge.</p>
+      </div>}
+    </Dialog>
+  </main>
+}
+
+function Dashboard() {
+  const { plan, done, streak, bookings, progress, favs } = useStore()
+  const todayName = DAYS[(new Date().getDay() + 6) % 7]
+  const todayWorkout = WORKOUTS.find(w => w.id === plan[todayName])
+  const weekDone = done.filter(d => (Date.now() - new Date(d.date)) / 864e5 < 7)
+  const planned = DAYS.filter(d => plan[d]).length
+  const lastWeight = [...progress].sort((a, b) => a.date.localeCompare(b.date)).pop()
+  const nextBooking = bookings[bookings.length - 1]
+  return <main className="wrap section">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Dashboard']} />
+    <SectionHead eyebrow="Dashboard" title="Your week at a glance" sub="Everything here is saved on this device — log a workout and watch it move." />
+    <div className="stat-row">
+      <Card><CardContent><strong>{streak} days</strong><span>current streak 🔥</span></CardContent></Card>
+      <Card><CardContent><strong>{weekDone.length}/{planned || 4}</strong><span>sessions this week</span></CardContent></Card>
+      <Card><CardContent><strong>{lastWeight ? lastWeight.weight + ' kg' : '—'}</strong><span>latest weight</span></CardContent></Card>
+      <Card><CardContent><strong>{favs.length}</strong><span>saved workouts</span></CardContent></Card>
+    </div>
+    <div className="detail-grid">
+      <Card><CardHeader><CardTitle>Today · {todayName}</CardTitle>
+        <CardDescription>{todayWorkout ? todayWorkout.title : 'Rest day on your plan.'}</CardDescription></CardHeader>
+        <CardContent className="hero-metrics">
+          <Ring value={planned ? weekDone.length / planned * 100 : 0} label={`${weekDone.length}/${planned || 0}`} sub="weekly goal" />
+          <div className="metric-stack">
+            <div className="metric"><Clock size={18} /><div><strong>{todayWorkout ? todayWorkout.mins + ' min' : '—'}</strong><span>today’s session</span></div></div>
+            <div className="metric"><Flame size={18} /><div><strong>{todayWorkout ? '~' + todayWorkout.kcal + ' kcal' : '—'}</strong><span>estimated burn</span></div></div>
+            <div className="metric"><CalendarDays size={18} /><div><strong>{planned} sessions</strong><span>planned this week</span></div></div>
+          </div>
+        </CardContent>
+        <CardFooter>{todayWorkout
+          ? <Link to={`/workout/${todayWorkout.id}`} className="btn btn-default btn-block"><Play size={16} /> Start today’s workout</Link>
+          : <Link to="/plan" className="btn btn-default btn-block">Plan my week</Link>}</CardFooter>
+      </Card>
+      <div className="stack-gap">
+        <Card><CardHeader><CardTitle>Next coach session</CardTitle></CardHeader><CardContent>
+          {nextBooking
+            ? <p>{nextBooking.coachName}<br /><span className="muted">{nextBooking.date} at {nextBooking.time} · Ref {nextBooking.ref}</span></p>
+            : <p className="muted">No session booked yet.</p>}
+          <Link to="/book" className="btn btn-outline btn-block">Book free consultation</Link>
+        </CardContent></Card>
+        <Card><CardHeader><CardTitle>Recent activity</CardTitle></CardHeader><CardContent>
+          {done.length ? <div className="entry-list">{[...done].reverse().slice(0, 5).map((d, i) =>
+            <div key={i} className="entry-row"><span>{WORKOUTS.find(w => w.id === d.id)?.title || d.id}</span><span className="muted">{d.date}</span></div>)}</div>
+            : <p className="muted small">No workouts logged yet — finish one from the library and it lands here.</p>}
+        </CardContent></Card>
+        <div className="chip-row">
+          <Link to="/progress" className="btn btn-outline btn-sm">Log progress</Link>
+          <Link to="/calculator" className="btn btn-outline btn-sm">BMI / calories</Link>
+          <Link to="/pricing" className="btn btn-outline btn-sm">Membership</Link>
+          <Link to="/account" className="btn btn-outline btn-sm">My account</Link>
+        </div>
+      </div>
+    </div>
+  </main>
+}
+
+function Account() {
+  const { showToast } = useStore()
+  const [user, setUser] = useState(() => load('sf-user', null))
+  const [form, setForm] = useState({ name: '', email: '' })
+  const signIn = e => {
+    e.preventDefault()
+    const u = { name: form.name || 'StackFit Member', email: form.email }
+    save('sf-user', u); setUser(u); showToast('Signed in (demo) ✓')
+  }
+  return <main className="wrap section narrow">
+    <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Account']} />
+    <SectionHead eyebrow="Account" title={user ? `Welcome back, ${user.name.split(' ')[0]}` : 'Sign in'} sub="Demo account — stored only in your browser. A live version uses real auth with synced plans across devices." />
+    <Card><CardContent>
+      {user ? <div className="form">
+        <div className="row-gap"><Avatar name={user.name} size={52} /><div><strong>{user.name}</strong><div className="muted small">{user.email}</div></div></div>
+        <Separator />
+        <div className="chip-row">
+          <Link to="/dashboard" className="btn btn-default btn-sm">Dashboard</Link>
+          <Link to="/plan" className="btn btn-outline btn-sm">My plan</Link>
+          <Link to="/progress" className="btn btn-outline btn-sm">Progress</Link>
+        </div>
+        <Button variant="ghost" onClick={() => { save('sf-user', null); setUser(null); showToast('Signed out') }}>Sign out</Button>
+      </div> : <form onSubmit={signIn} className="form">
+        <div><Label>Name</Label><Input required placeholder="Your name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
+        <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+        <Button type="submit" className="btn-block btn-lg">Sign in (demo)</Button>
+        <p className="small muted center">No password needed in this concept demo.</p>
+      </form>}
+    </CardContent></Card>
+  </main>
+}
+
+function NotFound() {
+  return <main className="wrap section narrow"><Card><CardContent className="empty">
+    <Dumbbell size={32} /><h2>404 — this set does not exist</h2>
+    <p className="muted">The page you want is not in the program.</p>
+    <Link to="/" className="btn btn-default">Back home</Link>
+  </CardContent></Card></main>
+}
+
+export default function App() {
+  return <StoreProvider>
+    <Header />
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/programs" element={<Programs />} />
+      <Route path="/workouts" element={<Workouts />} />
+      <Route path="/workout/:id" element={<WorkoutDetail />} />
+      <Route path="/plan" element={<Plan />} />
+      <Route path="/progress" element={<ProgressPage />} />
+      <Route path="/calculator" element={<CalculatorPage />} />
+      <Route path="/coaches" element={<Coaches />} />
+      <Route path="/book" element={<Book />} />
+      <Route path="/pricing" element={<Pricing />} />
+      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/account" element={<Account />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+    <Footer />
+    <TabBar />
+  </StoreProvider>
+}
