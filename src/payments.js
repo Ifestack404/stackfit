@@ -33,6 +33,9 @@ export async function openPaystackCheckout({ email, amountNgn, reference, metada
     email,
     amount: Math.round(amountNgn) * 100, // kobo
     currency: 'NGN',
+    // All Paystack channels: card, bank transfer, USSD, bank, QR,
+    // mobile money and EFT (each shows where Paystack/account supports it).
+    channels: ['card', 'bank_transfer', 'ussd', 'bank', 'qr', 'mobile_money', 'eft'],
     ref: reference,
     metadata: { custom_fields: Object.entries(metadata || {}).map(([display_name, value]) => ({ display_name, variable_name: display_name.toLowerCase().replace(/\s+/g, '_'), value: String(value) })) },
     callback: response => onSuccess(response.reference || reference),

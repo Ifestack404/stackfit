@@ -312,7 +312,7 @@ function CheckoutDialog({ item, onClose }) {
         <strong>₦{amountNgn.toLocaleString()} <span className="muted small">({money(item.priceUsd)} display)</span></strong></div>
       <Separator />
       {!paystackConfigured && <Alert title="Payments not configured yet">Paystack keys have not been added to this deployment yet, so checkout is disabled. Free workouts stay free — premium content unlocks once payments are switched on.</Alert>}
-      {paystackConfigured && paystackTestMode && <Alert title="Test mode">This deployment uses Paystack test keys — use test card 4084 0840 8408 4081, any future expiry, CVV 408. No real money moves.</Alert>}
+      {paystackConfigured && paystackTestMode && <Alert title="Test mode">This deployment uses Paystack test keys — pay by test card 4084 0840 8408 4081 (any future expiry, CVV 408) or choose bank transfer / USSD in the checkout. No real money moves.</Alert>}
       <div><Label>Email for receipt</Label>
         <Input required type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} /></div>
       {message && <Alert title={state === 'error' ? 'Payment not completed' : 'Heads up'}>{message}</Alert>}
