@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { PROGRAMS, WORKOUTS, COACHES, PLANS, TESTIMONIALS, FAQS, DAYS, GOALS, LEVELS, EQUIPMENT } from './data.js'
 import { videoForExercise } from './videos.js'
-import { supabase, supabaseConfigured } from './supabase.js'
+import { supabase, supabaseConfigured, googleAuthEnabled } from './supabase.js'
 import {
   Button, Badge, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter,
   Input, Textarea, Label, Separator, Avatar, Progress, Alert, Tabs, Accordion, Dialog,
@@ -928,11 +928,33 @@ function Dashboard() {
   </main>
 }
 
+const GoogleLogo = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" />
+    <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+    <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
+  </svg>
+)
+
 function Account() {
   const { showToast, authUser } = useStore()
   const [user, setUser] = useState(() => load('sf-user', null))
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [busy, setBusy] = useState(false)
+  // Returning from Google OAuth: surface errors friendly, greet on success,
+  // and clean the token/error hash out of the URL. Session itself is picked
+  // up by supabase-js (detectSessionInUrl) + onAuthStateChange in the store.
+  useEffect(() => {
+    if (!window.location.hash.includes('access_token') && !window.location.hash.includes('error')) return
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    if (params.get('error')) {
+      showToast('Google sign-in did not complete — try again, or use email & password below.')
+    } else if (params.get('access_token')) {
+      showToast('Signed in with Google ✓ Progress, bookings & favourites now sync ☁️')
+    }
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
   const signIn = e => {
     e.preventDefault()
     const u = { name: form.name || 'StackFit Member', email: form.email }
@@ -950,7 +972,30 @@ function Account() {
     } catch (err) { showToast(err.message || 'Sign-in failed') }
     setBusy(false)
   }
+  const googleAuth = async () => {
+    setBusy(true)
+    try {
+      if (!(await googleAuthEnabled())) {
+        showToast('Google sign-in is not switched on yet — use email & password for now.')
+        setBusy(false)
+        return
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin + '/account' },
+      })
+      if (error) throw error
+      // Browser redirects to Google; session returns to /account.
+    } catch (err) {
+      showToast('Google sign-in is not available yet — use email & password for now.')
+      setBusy(false)
+    }
+  }
   const signedIn = supabaseConfigured ? authUser : user
+  const meta = signedIn?.user_metadata || {}
+  const displayName = meta.full_name || meta.name || signedIn?.name || signedIn?.email
+  const avatarUrl = meta.avatar_url || meta.picture
+  const provider = signedIn?.app_metadata?.provider
   return <main className="wrap section narrow">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Account']} />
     <SectionHead eyebrow="Account"
@@ -960,9 +1005,11 @@ function Account() {
         : 'Demo account — stored only in your browser. Connect Supabase (see README) for real synced accounts.'} />
     <Card><CardContent>
       {signedIn ? <div className="form">
-        <div className="row-gap"><Avatar name={signedIn.email || signedIn.name} size={52} />
-          <div><strong>{signedIn.name || signedIn.email}</strong>
-          <div className="muted small">{supabaseConfigured ? '☁️ Synced account' : signedIn.email}</div></div></div>
+        <div className="row-gap"><Avatar src={avatarUrl} name={displayName} size={52} />
+          <div><strong>{displayName}</strong>
+          <div className="muted small">{supabaseConfigured
+            ? `${signedIn.email} · ☁️ Synced${provider === 'google' ? ' · Google' : ''}`
+            : signedIn.email}</div></div></div>
         <Separator />
         <div className="chip-row">
           <Link to="/dashboard" className="btn btn-default btn-sm">Dashboard</Link>
@@ -975,6 +1022,10 @@ function Account() {
           save('sf-user', null); setUser(null); showToast('Signed out')
         }}><LogOut size={15} /> Sign out</Button>
       </div> : supabaseConfigured ? <form className="form" onSubmit={e => { e.preventDefault(); cloudAuth('in') }}>
+        <Button type="button" variant="outline" className="btn-block btn-lg" disabled={busy} onClick={googleAuth}>
+          <GoogleLogo /> Continue with Google
+        </Button>
+        <div className="auth-divider"><span>or with email</span></div>
         <div><Label>Email</Label><Input required type="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
         <div><Label>Password</Label><Input required type="password" minLength={6} placeholder="At least 6 characters" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} /></div>
         <Button type="submit" className="btn-block btn-lg" disabled={busy}><Cloud size={16} /> Sign in & sync</Button>

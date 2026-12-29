@@ -86,6 +86,8 @@ h3{margin:.4em 0}
 .textarea{resize:vertical}
 .label{display:block;font-weight:700;font-size:.88rem;margin-bottom:6px}
 .separator{border:none;border-top:1px solid var(--border);margin:18px 0}
+.auth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.85rem;font-weight:600}
+.auth-divider::before,.auth-divider::after{content:'';flex:1;border-top:1px solid var(--border)}
 .avatar{border-radius:999px;object-fit:cover}
 .avatar-fallback{display:inline-grid;place-items:center;background:var(--accent-soft);color:var(--accent-strong);font-weight:800}
 .progress{height:9px;border-radius:99px;background:var(--surface2);overflow:hidden;margin:8px 0}

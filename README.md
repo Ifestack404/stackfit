@@ -75,6 +75,31 @@ sign-in and cross-device sync of progress, bookings and favourites:
    (Optional: Supabase -> Authentication -> Providers -> Email: turn off
    "Confirm email" if you want instant sign-up during demos.)
 
+## Google sign-in
+
+The Account page has a "Continue with Google" button (Supabase OAuth). Until
+the steps below are done it shows a friendly "not switched on yet" message
+and email/password keeps working. To switch it on:
+
+1. **Google Cloud Console** (console.cloud.google.com) -> APIs & Services ->
+   Credentials -> **Create credentials -> OAuth client ID** -> Application
+   type: **Web application**, name: `StackFit`.
+   - Authorized JavaScript origins: `https://stackfit-cyan.vercel.app`
+   - Authorized redirect URIs:
+     `https://ptjchexgmotsqvftwniw.supabase.co/auth/v1/callback`
+   - Create, then copy the **Client ID** and **Client secret**.
+2. **Supabase Dashboard** -> Authentication -> Providers -> **Google**:
+   enable it, paste the Client ID + Client secret there, Save. Never paste
+   the secret in chat or commit it to this repo.
+3. **Supabase Dashboard** -> Authentication -> URL Configuration:
+   - Site URL: `https://stackfit-cyan.vercel.app`
+   - Redirect URLs (allowlist): `https://stackfit-cyan.vercel.app` and
+     `https://stackfit-cyan.vercel.app/account`
+
+No redeploy needed — the button starts working as soon as the provider is
+enabled. Signed-in Google users see their Google name/avatar on the Account
+page and sync like email accounts.
+
 ## Mobile app
 
 **Installable PWA (works now, no store needed):** the site ships a web app
