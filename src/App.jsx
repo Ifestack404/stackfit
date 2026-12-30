@@ -17,7 +17,41 @@ import {
 
 const PORTFOLIO = 'https://ifeoluwaportfolio-ten.vercel.app/'
 const WA = 'https://wa.me/2348055246808'
-const RATE = 1550
+const RATE = 1550 // NGN per USD — Paystack charge rate (display rates below are approximate)
+// Display currencies: approximate rates per 1 USD, for display only.
+// Paystack always charges the NGN amount; see CheckoutDialog.
+const CURRENCIES = {
+  USD: { label: 'US Dollar', rate: 1 },
+  NGN: { label: 'Nigerian Naira', rate: RATE },
+  GBP: { label: 'British Pound', rate: 0.79 },
+  EUR: { label: 'Euro', rate: 0.92 },
+  KES: { label: 'Kenyan Shilling', rate: 129 },
+  GHS: { label: 'Ghanaian Cedi', rate: 15.5 },
+  ZAR: { label: 'South African Rand', rate: 18.2 },
+  INR: { label: 'Indian Rupee', rate: 84 },
+  AUD: { label: 'Australian Dollar', rate: 1.52 },
+  CAD: { label: 'Canadian Dollar', rate: 1.36 },
+}
+const KG_PER_LB = 0.45359237
+const CM_PER_IN = 2.54
+const TIMEZONES = ['Africa/Lagos','Africa/Accra','Africa/Nairobi','Africa/Johannesburg','Europe/London','Europe/Madrid','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Sao_Paulo','America/Toronto','Asia/Dubai','Asia/Kolkata','Asia/Singapore','Asia/Tokyo','Australia/Sydney','Pacific/Auckland','UTC']
+const localTimezone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
+// Convert a wall-clock date+time in tz to a UTC Date, then format in another tz.
+function zonedToUtc(dateStr, timeStr, tz) {
+  const [y, mo, d] = dateStr.split('-').map(Number)
+  const [h, mi] = timeStr.split(':').map(Number)
+  let utc = Date.UTC(y, mo - 1, d, h, mi)
+  for (let i = 0; i < 2; i++) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false,
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date(utc)).map(p => [p.type, p.value]))
+    const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute)
+    utc += Date.UTC(y, mo - 1, d, h, mi) - asUtc
+  }
+  return new Date(utc)
+}
+const fmtInTz = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short',
+  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(date)
 
 const load = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb } catch { return fb } }
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
@@ -52,7 +86,8 @@ const CUES = [
 const cueFor = e => e.note || (CUES.find(([re]) => re.test(e.name))?.[1]) || 'Controlled reps, full range, stop 1–2 reps shy of failure'
 
 function StoreProvider({ children }) {
-  const [currency, setCurrency] = useState(() => load('sf-currency', 'USD'))
+  const [currency, setCurrency] = useState(() => { const c = load('sf-currency', 'USD'); return CURRENCIES[c] ? c : 'USD' })
+  const [units, setUnits] = useState(() => load('sf-units', 'metric')) // 'metric' | 'imperial'
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('sf-dark'))
   const [favs, setFavs] = useState(() => load('sf-favs', []))
   const [done, setDone] = useState(() => load('sf-done', [])) // {id, date}
@@ -141,6 +176,7 @@ function StoreProvider({ children }) {
   }, [favs, authUser?.id])
 
   useEffect(() => save('sf-currency', currency), [currency])
+  useEffect(() => save('sf-units', units), [units])
   useEffect(() => save('sf-favs', favs), [favs])
   useEffect(() => save('sf-done', done), [done])
   useEffect(() => save('sf-plan', plan), [plan])
@@ -156,9 +192,15 @@ function StoreProvider({ children }) {
     setToast(msg); clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(''), 3200)
   }
-  const money = usd => currency === 'NGN'
-    ? '₦' + (Math.round(usd * RATE / 500) * 500).toLocaleString()
-    : '$' + usd
+  const money = usd => {
+    if (currency === 'NGN') return '₦' + (Math.round(usd * RATE / 500) * 500).toLocaleString()
+    const amount = usd * (CURRENCIES[currency]?.rate || 1)
+    return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount)
+  }
+  const fmtWeight = kg => kg == null || kg === '' ? '—'
+    : units === 'imperial' ? (kg / KG_PER_LB).toFixed(1) + ' lb' : Number(kg).toFixed(1) + ' kg'
+  const fmtLength = cm => !cm ? '—'
+    : units === 'imperial' ? (cm / CM_PER_IN).toFixed(1) + ' in' : Math.round(cm) + ' cm'
   const toggleFav = id => setFavs(f => f.includes(id) ? f.filter(x => x !== id) : [...f, id])
   const ngnOf = usd => Math.round(usd * RATE / 500) * 500
   const hasEntitlement = key => entitlements.some(e => e.key === key)
@@ -188,7 +230,7 @@ function StoreProvider({ children }) {
     return s
   }, [done])
 
-  const value = { currency, setCurrency, dark, setDark, favs, toggleFav, done, completeWorkout,
+  const value = { currency, setCurrency, units, setUnits, fmtWeight, fmtLength, dark, setDark, favs, toggleFav, done, completeWorkout,
     plan, setPlan, progress, setProgress, bookings, setBookings, toast, showToast, money, streak, authUser,
     entitlements, hasEntitlement, hasMembership, programUnlocked, workoutUnlocked, grantEntitlement, ngnOf }
   return <Store.Provider value={value}>{children}<Toast toast={toast} /></Store.Provider>
@@ -206,8 +248,12 @@ function Header() {
         <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => isActive ? 'nav-active' : ''}>{label}</NavLink>)}
       </nav>
       <div className="header-actions">
-        <button className="pill-btn" onClick={() => setCurrency(currency === 'USD' ? 'NGN' : 'USD')}
-          aria-label="Toggle currency">{currency === 'USD' ? '$ USD' : '₦ NGN'}</button>
+        <select className="pill-btn currency-select" value={currency} aria-label="Display currency"
+          title="Display currency (approximate rates; Paystack charges in NGN)"
+          onChange={e => setCurrency(e.target.value)}>
+          {Object.entries(CURRENCIES).map(([code, c]) =>
+            <option key={code} value={code}>{code} · {c.label}</option>)}
+        </select>
         <button className="icon-btn" onClick={() => setDark(!dark)} aria-label="Toggle dark mode">
           {dark ? <Sun size={18} /> : <Moon size={18} />}</button>
         <Link to="/account" className="btn btn-outline btn-sm signin-btn"><UserRound size={15} /> {authUser ? 'Account' : 'Sign in'}</Link>
@@ -230,7 +276,7 @@ function Footer() {
     <div className="wrap footer-grid">
       <div>
         <div className="logo"><span className="logo-mark"><Dumbbell size={20} /></span>STACK<span className="accent">FIT</span></div>
-        <p>Fitness coaching platform — Lagos ↔ Houston. Programs, tracking and coach booking in one app.</p>
+        <p>Online fitness coaching for members worldwide — train from any country, in your currency, your units and your timezone. Programs, tracking and coach booking in one app.</p>
         <span className="footer-demo">Concept demo by IFE STACK</span>
       </div>
       <div><h4>Train</h4>
@@ -246,7 +292,7 @@ function Footer() {
         <InstallApp />
       </div>
     </div>
-    <div className="wrap footer-base">© 2026 StackFit · Concept demo built by IFE STACK · Premium unlocks via Paystack</div>
+    <div className="wrap footer-base">© 2026 StackFit · Online coaching, worldwide · Concept demo built by IFE STACK · Premium unlocks via Paystack (NGN)</div>
   </footer>
 }
 
@@ -309,7 +355,7 @@ function CheckoutDialog({ item, onClose }) {
     </div> : <form className="form" onSubmit={pay}>
       <p className="muted">{item.blurb}</p>
       <div className="row-between"><span>{item.title}</span>
-        <strong>₦{amountNgn.toLocaleString()}{currency === 'USD' && <> <span className="muted small">({money(item.priceUsd)} display)</span></>}</strong></div>
+        <strong>₦{amountNgn.toLocaleString()}{currency !== 'NGN' && <> <span className="muted small">(≈ {money(item.priceUsd)} display)</span></>}</strong></div>
       <Separator />
       {!paystackConfigured && <Alert title="Payments not configured yet">Paystack keys have not been added to this deployment yet, so checkout is disabled. Free workouts stay free — premium content unlocks once payments are switched on.</Alert>}
       {paystackConfigured && paystackTestMode && <Alert title="Test mode">This deployment uses Paystack test keys — pay by test card 4084 0840 8408 4081 (any future expiry, CVV 408) or choose bank transfer / USSD in the checkout. No real money moves.</Alert>}
@@ -318,7 +364,7 @@ function CheckoutDialog({ item, onClose }) {
       {message && <Alert title={state === 'error' ? 'Payment not completed' : 'Heads up'}>{message}</Alert>}
       <Button type="submit" className="btn-block btn-lg" disabled={!paystackConfigured || state === 'paying' || state === 'verifying'}>
         <CreditCard size={17} /> {state === 'verifying' ? 'Verifying payment…' : state === 'paying' ? 'Opening Paystack…' : `Pay ₦${amountNgn.toLocaleString()} with Paystack`}</Button>
-      <p className="small muted center"><ShieldCheck size={13} /> Card, bank transfer or USSD via Paystack. Amount charged in naira; USD price is display-only.</p>
+      <p className="small muted center"><ShieldCheck size={13} /> Card, bank transfer or USSD via Paystack. Amount charged in naira (₦) via Paystack; other currencies are approximate display prices only.</p>
       {!authUser && <p className="small muted center">Tip: <Link to="/account" className="inline-link">sign in first</Link> so your purchase restores on every device.</p>}
     </form>}
   </Dialog>
@@ -407,7 +453,7 @@ function HomePage() {
   return <main>
     <section className="hero wrap">
       <div className="hero-copy">
-        <Badge variant="soft"><Zap size={13} /> Concept demo by IFE STACK · Lagos ↔ Houston</Badge>
+        <Badge variant="soft"><Zap size={13} /> Concept demo by IFE STACK · Online coaching, worldwide</Badge>
         <h1>Your coach, your plan, your progress — <span className="accent">one app.</span></h1>
         <p>StackFit turns scattered workouts into a coached system: programs for strength, fat loss, muscle and home training, a weekly plan builder, and progress you can actually see.</p>
         <div className="hero-ctas">
@@ -417,7 +463,7 @@ function HomePage() {
         <div className="hero-stats">
           <div><strong>{WORKOUTS.length}</strong><span>guided workouts</span></div>
           <div><strong>{PROGRAMS.length}</strong><span>coach programs</span></div>
-          <div><strong>₦ / $</strong><span>NGN & USD pricing</span></div>
+          <div><strong>10</strong><span>display currencies</span></div>
         </div>
       </div>
       <div className="hero-visual">
@@ -445,19 +491,19 @@ function HomePage() {
       <div><strong>{WORKOUTS.length}</strong><span>guided workouts with form videos</span></div>
       <div><strong>{PROGRAMS.length}</strong><span>coached programs, gym & home</span></div>
       <div><strong>{COACHES.length}</strong><span>demo coach profiles</span></div>
-      <div><strong>Lagos ↔ Houston</strong><span>₦ NGN & $ USD pricing</span></div>
+      <div><strong>Worldwide</strong><span>coaches across 4 continents</span></div>
       <span className="proof-note">Sample figures for this concept demo</span>
     </section>
 
     <section className="wrap section">
       <SectionHead eyebrow="Programs" title="Pick your goal. We build the weeks."
-        sub="Eight coached tracks for gym and home — priced in naira or dollars." />
+        sub="Eight coached tracks for gym and home — priced in your currency, wherever you train." />
       <div className="grid grid-4">{PROGRAMS.map(p => <ProgramCard key={p.id} p={p} />)}</div>
     </section>
 
     <section className="band">
       <div className="wrap band-grid">
-        <div><Activity size={26} /><h3>Train anywhere</h3><p>Gym in Houston, living room in Lagos — filter by equipment and go.</p></div>
+        <div><Activity size={26} /><h3>Train anywhere</h3><p>Gym in London, living room in Nairobi, park in São Paulo — filter by equipment and go.</p></div>
         <div><BarChart3 size={26} /><h3>See progress</h3><p>Weight, measurements, streaks and charts that keep you honest.</p></div>
         <div><Users size={26} /><h3>Real coach check-ins</h3><p>Weekly reviews, form checks and meal frameworks that fit your food.</p></div>
         <div><Calculator size={26} /><h3>Know your numbers</h3><p>BMI and calorie targets in seconds — no guesswork.</p></div>
@@ -524,7 +570,7 @@ function Programs() {
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Programs']} />
     <SectionHead eyebrow="Programs" title="Eight tracks. One stronger you."
-      sub="Every program includes the workout library, plan builder and progress tracker. Coaching tiers add a human in your corner." />
+      sub="Every program includes the workout library, plan builder and progress tracker, wherever you are in the world. Coaching tiers add a human in your corner." />
     <Tabs tabs={GOALS.map(g => ({ value: g, label: g }))} value={goal} onChange={setGoal} />
     <div className="filter-row">
       <div><Label>Level</Label><Select value={level} onChange={e => setLevel(e.target.value)}>
@@ -578,7 +624,7 @@ function ProgramDetail() {
       <aside className="detail-side sticky-rail">
         <Card><CardContent>
           <div className="price-wrap"><strong className="price big">{money(p.price)}</strong><span className="muted"> / program</span></div>
-          <p className="muted small">{p.weeks} weeks · {p.sessions} · starts any Monday.{p.premium ? ' Charged in naira via Paystack; USD shown for display.' : ' Free — no payment needed.'}</p>
+          <p className="muted small">{p.weeks} weeks · {p.sessions} · starts any Monday.{p.premium ? ' Charged in naira (₦) via Paystack; other currencies are approximate display prices.' : ' Free — no payment needed.'}</p>
           {locked
             ? <Button className="btn-block btn-lg" onClick={() => setEnrolling(true)}><Lock size={16} /> Unlock with Paystack</Button>
             : p.premium
@@ -934,8 +980,18 @@ function LineChart({ data, field, unit }) {
   </div>
 }
 
+function UnitsToggle() {
+  const { units, setUnits } = useStore()
+  return <div className="mode-toggle units-toggle" role="tablist" aria-label="Measurement units">
+    <button type="button" role="tab" aria-selected={units === 'metric'} className={units === 'metric' ? 'mode-active' : ''}
+      onClick={() => setUnits('metric')}>Metric · kg / cm</button>
+    <button type="button" role="tab" aria-selected={units === 'imperial'} className={units === 'imperial' ? 'mode-active' : ''}
+      onClick={() => setUnits('imperial')}>Imperial · lb / in</button>
+  </div>
+}
+
 function ProgressPage() {
-  const { progress, setProgress, done, streak, showToast } = useStore()
+  const { progress, setProgress, done, streak, showToast, units, fmtWeight, fmtLength } = useStore()
   const [field, setField] = useState('weight')
   const [form, setForm] = useState({ date: todayKey(), weight: '', waist: '', chest: '' })
   const sorted = [...progress].sort((a, b) => a.date.localeCompare(b.date))
@@ -945,8 +1001,12 @@ function ProgressPage() {
   const add = e => {
     e.preventDefault()
     if (!form.weight) return
+    const toKg = v => units === 'imperial' ? Number(v) * KG_PER_LB : Number(v)
+    const toCm = v => units === 'imperial' ? Number(v) * CM_PER_IN : Number(v)
     setProgress([...progress.filter(p => p.date !== form.date),
-      { date: form.date, weight: Number(form.weight), waist: Number(form.waist) || last?.waist || 0, chest: Number(form.chest) || last?.chest || 0 }])
+      { date: form.date, weight: +toKg(form.weight).toFixed(1),
+        waist: form.waist ? +toCm(form.waist).toFixed(1) : last?.waist || 0,
+        chest: form.chest ? +toCm(form.chest).toFixed(1) : last?.chest || 0 }])
     setForm({ date: todayKey(), weight: '', waist: '', chest: '' })
     showToast('Progress saved 📈')
   }
@@ -956,8 +1016,8 @@ function ProgressPage() {
     <SectionHead eyebrow="Progress tracker" title="Proof you’re moving"
       sub="Sample entries are pre-loaded so you can see the charts — add your own and they replace the story." />
     <div className="stat-row">
-      <Card><CardContent><strong>{last ? last.weight + ' kg' : '—'}</strong><span>current weight</span></CardContent></Card>
-      <Card><CardContent><strong>{Number(delta) > 0 ? '+' : ''}{delta} kg</strong><span>since first entry</span></CardContent></Card>
+      <Card><CardContent><strong>{last ? fmtWeight(last.weight) : '—'}</strong><span>current weight</span></CardContent></Card>
+      <Card><CardContent><strong>{Number(delta) > 0 ? '+' : ''}{units === 'imperial' ? (delta / KG_PER_LB).toFixed(1) + ' lb' : delta + ' kg'}</strong><span>since first entry</span></CardContent></Card>
       <Card><CardContent><strong>{streak} days</strong><span>workout streak</span></CardContent></Card>
       <Card><CardContent><strong>{done.length}</strong><span>workouts logged</span></CardContent></Card>
     </div>
@@ -965,14 +1025,21 @@ function ProgressPage() {
       <Card>
         <CardHeader><CardTitle>Trend</CardTitle></CardHeader>
         <CardContent>
+          <UnitsToggle />
           <Tabs value={field} onChange={setField} tabs={[
-            { value: 'weight', label: 'Weight (kg)' }, { value: 'waist', label: 'Waist (cm)' }, { value: 'chest', label: 'Chest (cm)' }]} />
-          <LineChart data={sorted} field={field} unit={field === 'weight' ? 'kg' : 'cm'} />
+            { value: 'weight', label: units === 'imperial' ? 'Weight (lb)' : 'Weight (kg)' },
+            { value: 'waist', label: units === 'imperial' ? 'Waist (in)' : 'Waist (cm)' },
+            { value: 'chest', label: units === 'imperial' ? 'Chest (in)' : 'Chest (cm)' }]} />
+          <LineChart data={sorted.map(p => ({ ...p,
+              weight: units === 'imperial' ? +(p.weight / KG_PER_LB).toFixed(1) : p.weight,
+              waist: units === 'imperial' ? +(p.waist / CM_PER_IN).toFixed(1) : p.waist,
+              chest: units === 'imperial' ? +(p.chest / CM_PER_IN).toFixed(1) : p.chest }))}
+            field={field} unit={field === 'weight' ? (units === 'imperial' ? 'lb' : 'kg') : (units === 'imperial' ? 'in' : 'cm')} />
           <Separator />
           <div className="entry-list">
             {[...sorted].reverse().map(p =>
               <div key={p.date} className="entry-row">
-                <span>{p.date}</span><span>{p.weight} kg</span><span>Waist {p.waist} cm</span><span>Chest {p.chest} cm</span>
+                <span>{p.date}</span><span>{fmtWeight(p.weight)}</span><span>Waist {fmtLength(p.waist)}</span><span>Chest {fmtLength(p.chest)}</span>
                 <button className="icon-btn" aria-label={`Delete ${p.date}`}
                   onClick={() => setProgress(progress.filter(x => x.date !== p.date))}><Trash2 size={15} /></button>
               </div>)}
@@ -986,11 +1053,11 @@ function ProgressPage() {
           <form onSubmit={add} className="form">
             <div><Label>Date</Label><Input type="date" value={form.date} required
               onChange={e => setForm({ ...form, date: e.target.value })} /></div>
-            <div><Label>Weight (kg) *</Label><Input type="number" step="0.1" min="30" max="300" placeholder="82.0" required
+            <div><Label>Weight ({units === 'imperial' ? 'lb' : 'kg'}) *</Label><Input type="number" step="0.1" min={units === 'imperial' ? 66 : 30} max={units === 'imperial' ? 660 : 300} placeholder={units === 'imperial' ? '181' : '82.0'} required
               value={form.weight} onChange={e => setForm({ ...form, weight: e.target.value })} /></div>
-            <div><Label>Waist (cm)</Label><Input type="number" step="0.5" placeholder="89"
+            <div><Label>Waist ({units === 'imperial' ? 'in' : 'cm'})</Label><Input type="number" step="0.5" placeholder={units === 'imperial' ? '35' : '89'}
               value={form.waist} onChange={e => setForm({ ...form, waist: e.target.value })} /></div>
-            <div><Label>Chest (cm)</Label><Input type="number" step="0.5" placeholder="103"
+            <div><Label>Chest ({units === 'imperial' ? 'in' : 'cm'})</Label><Input type="number" step="0.5" placeholder={units === 'imperial' ? '41' : '103'}
               value={form.chest} onChange={e => setForm({ ...form, chest: e.target.value })} /></div>
             <Button type="submit" className="btn-block"><Plus size={15} /> Save entry</Button>
           </form>
@@ -1001,6 +1068,7 @@ function ProgressPage() {
 }
 
 function CalculatorPage() {
+  const { units } = useStore()
   const [sex, setSex] = useState('male')
   const [age, setAge] = useState(28)
   const [weight, setWeight] = useState(82)
@@ -1020,8 +1088,18 @@ function CalculatorPage() {
       <Card><CardHeader><CardTitle>Your details</CardTitle></CardHeader><CardContent className="form">
         <RadioGroup name="sex" value={sex} onChange={setSex} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
         <Slider label="Age" value={age} min={14} max={80} unit=" yrs" onChange={setAge} />
-        <Slider label="Weight" value={weight} min={40} max={160} unit=" kg" onChange={setWeight} />
-        <Slider label="Height" value={height} min={140} max={210} unit=" cm" onChange={setHeight} />
+        <UnitsToggle />
+        {units === 'imperial' ? <>
+          <Slider label="Weight" value={Math.round(weight / KG_PER_LB)} min={88} max={353} unit=" lb"
+            onChange={lb => setWeight(Math.round(lb * KG_PER_LB))} />
+          <Slider label="Height" value={Math.round(height / CM_PER_IN)} min={55} max={83} unit=" in"
+            onChange={inch => setHeight(Math.round(inch * CM_PER_IN))} />
+          <p className="muted small">= {weight} kg · {height} cm</p>
+        </> : <>
+          <Slider label="Weight" value={weight} min={40} max={160} unit=" kg" onChange={setWeight} />
+          <Slider label="Height" value={height} min={140} max={210} unit=" cm" onChange={setHeight} />
+          <p className="muted small">= {Math.round(weight / KG_PER_LB)} lb · {Math.round(height / CM_PER_IN)} in</p>
+        </>}
         <div><Label>Activity level</Label>
           <Select value={activity} onChange={e => setActivity(Number(e.target.value))}>
             <option value={1.2}>Sedentary (desk job)</option>
@@ -1052,7 +1130,7 @@ function CalculatorPage() {
 function Coaches() {
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Coaches']} />
-    <SectionHead eyebrow="Coaches" title="Meet your coaches" sub="Demo coach profiles — a live version lists the gym's real team with real booking calendars." />
+    <SectionHead eyebrow="Coaches" title="Meet your coaches" sub="Demo coach profiles from four continents — a live version lists the real team with real booking calendars in your timezone." />
     <div className="grid grid-4">{COACHES.map(c => <CoachCard key={c.id} c={c} />)}</div>
     <div className="cta-band section">
       <div><h2>Not sure who fits your goal?</h2><p>Book a free consultation and we match you.</p></div>
@@ -1064,13 +1142,13 @@ function Coaches() {
 function Book() {
   const [params] = useSearchParams()
   const { bookings, setBookings, showToast } = useStore()
-  const [form, setForm] = useState({ name: '', email: '', coach: params.get('coach') || 'tunde', date: todayKey(), time: '10:00', goal: 'Strength', note: '' })
+  const [form, setForm] = useState({ name: '', email: '', coach: params.get('coach') || 'tunde', date: todayKey(), time: '10:00', timezone: localTimezone(), goal: 'Strength', note: '' })
   const [confirmed, setConfirmed] = useState(null)
   const coach = COACHES.find(c => c.id === form.coach)
   const submit = e => {
     e.preventDefault()
     const ref = 'SF-' + Math.random().toString(36).slice(2, 8).toUpperCase()
-    const booking = { ...form, ref, coachName: coach.name }
+    const booking = { ...form, ref, coachName: coach.name, coachTz: coach.tz }
     setBookings([...bookings, booking]); setConfirmed(booking)
     showToast('Consultation booked ✓')
   }
@@ -1078,7 +1156,9 @@ function Book() {
     <Card><CardContent className="empty">
       <span className="success-mark"><Check size={28} /></span>
       <h2>You’re booked, {confirmed.name.split(' ')[0]} 🎉</h2>
-      <p className="muted">Free consultation with {confirmed.coachName} on {confirmed.date} at {confirmed.time}. Reference <strong>{confirmed.ref}</strong>.</p>
+      <p className="muted">Free consultation with {confirmed.coachName} on {confirmed.date} at {confirmed.time} ({confirmed.timezone || localTimezone()}). Reference <strong>{confirmed.ref}</strong>.</p>
+      {confirmed.coachTz && confirmed.timezone !== confirmed.coachTz &&
+        <p className="small muted">That is {fmtInTz(zonedToUtc(confirmed.date, confirmed.time, confirmed.timezone), confirmed.coachTz)} for your coach ({confirmed.coachTz}).</p>}
       <p className="small muted">Demo booking — saved on this device only. A live version sends email + WhatsApp confirmation and a calendar invite.</p>
       <div className="row-gap center">
         <Link to="/dashboard" className="btn btn-default">Go to dashboard</Link>
@@ -1098,8 +1178,15 @@ function Book() {
             {COACHES.map(c => <option key={c.id} value={c.id}>{c.name} — {c.role}</option>)}</Select></div>
           <div className="form-2">
             <div><Label>Date</Label><Input type="date" required value={form.date} min={todayKey()} onChange={e => setForm({ ...form, date: e.target.value })} /></div>
-            <div><Label>Time</Label><Select value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}>
+            <div><Label>Time (your timezone)</Label><Select value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}>
               {['07:00','09:00','10:00','12:00','15:00','17:00','18:30','20:00'].map(t => <option key={t}>{t}</option>)}</Select></div>
+          </div>
+          <div><Label>Your timezone</Label>
+            <Select value={form.timezone} onChange={e => setForm({ ...form, timezone: e.target.value })}>
+              {[...new Set([form.timezone, ...TIMEZONES])].map(tz => <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>)}
+            </Select>
+            {coach?.tz && form.timezone !== coach.tz &&
+              <p className="muted small">That is {fmtInTz(zonedToUtc(form.date, form.time, form.timezone), coach.tz)} for {coach.name} ({coach.tz.replace(/_/g, ' ')}).</p>}
           </div>
           <div><Label>Main goal</Label>
             <RadioGroup name="bgoal" value={form.goal} onChange={v => setForm({ ...form, goal: v })}
@@ -1112,7 +1199,7 @@ function Book() {
       </CardContent></Card>
       <aside className="detail-side">
         <CoachCard c={coach} />
-        <Alert title="Lagos ↔ Houston friendly">Morning Lagos slots suit Houston evenings and vice versa — pick a time that fits your city.</Alert>
+        <Alert title="Worldwide friendly">Coaches span four continents — pick a time in your timezone and we show the coach’s local time before you book.</Alert>
       </aside>
     </div>
   </main>
@@ -1124,8 +1211,8 @@ function Pricing() {
   const [chosen, setChosen] = useState(null)
   return <main className="wrap section">
     <Breadcrumb items={[<Link key="h" to="/">Home</Link>, 'Membership']} />
-    <SectionHead eyebrow="Membership" title="Simple pricing, both currencies"
-      sub={`Shown in ${currency}; Paystack charges in naira (₦). Yearly = 2 months free. Membership unlocks every premium program and workout.`} />
+    <SectionHead eyebrow="Membership" title="Simple pricing, your currency"
+      sub={`Shown in ${currency} (approximate rates); Paystack charges in naira (₦). Yearly = 2 months free. Membership unlocks every premium program and workout, worldwide.`} />
     <div className="center"><Switch label="Yearly billing (2 months free)" checked={yearly} onChange={setYearly} /></div>
     <div className="grid grid-3 section">
       {PLANS.map(p => {
@@ -1155,7 +1242,7 @@ function Pricing() {
 }
 
 function Dashboard() {
-  const { plan, done, streak, bookings, progress, favs, authUser } = useStore()
+  const { plan, done, streak, bookings, progress, favs, authUser, fmtWeight } = useStore()
   const todayName = DAYS[(new Date().getDay() + 6) % 7]
   const todayWorkout = WORKOUTS.find(w => w.id === plan[todayName])
   const weekDone = done.filter(d => (Date.now() - new Date(d.date)) / 864e5 < 7)
@@ -1177,7 +1264,7 @@ function Dashboard() {
     <div className="stat-row">
       <Card><CardContent><strong>{streak} days</strong><span>current streak 🔥</span></CardContent></Card>
       <Card><CardContent><strong>{weekDone.length}/{planned || 4}</strong><span>sessions this week</span></CardContent></Card>
-      <Card><CardContent><strong>{lastWeight ? lastWeight.weight + ' kg' : '—'}</strong><span>latest weight</span></CardContent></Card>
+      <Card><CardContent><strong>{lastWeight ? fmtWeight(lastWeight.weight) : '—'}</strong><span>latest weight</span></CardContent></Card>
       <Card><CardContent><strong>{favs.length}</strong><span>saved workouts</span></CardContent></Card>
     </div>
     <div className="detail-grid">
@@ -1198,7 +1285,7 @@ function Dashboard() {
       <div className="stack-gap">
         <Card><CardHeader><CardTitle>Next coach session</CardTitle></CardHeader><CardContent>
           {nextBooking
-            ? <p>{nextBooking.coachName}<br /><span className="muted">{nextBooking.date} at {nextBooking.time} · Ref {nextBooking.ref}</span></p>
+            ? <p>{nextBooking.coachName}<br /><span className="muted">{nextBooking.date} at {nextBooking.time}{nextBooking.timezone ? ` (${nextBooking.timezone})` : ''} · Ref {nextBooking.ref}</span></p>
             : <p className="muted">No session booked yet.</p>}
           <Link to="/book" className="btn btn-outline btn-block">Book free consultation</Link>
         </CardContent></Card>

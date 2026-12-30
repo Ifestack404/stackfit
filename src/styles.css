@@ -380,3 +380,8 @@ input[type=range]{width:100%;accent-color:var(--accent-strong)}
 .exercise-locked{opacity:.75}
 .blurred{filter:blur(5px);user-select:none}
 .receipt-ref{word-break:break-all}
+
+/* worldwide: currency selector + units toggle */
+.currency-select{max-width:132px;padding:7px 10px;font-size:.82rem;appearance:auto}
+.units-toggle{max-width:340px;margin:10px 0}
+@media(max-width:640px){.currency-select{max-width:104px;font-size:.78rem;padding:7px 6px}}
